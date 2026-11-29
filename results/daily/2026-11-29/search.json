@@ -1,0 +1,18 @@
+{"date": "2026-11-29",
+ "formula": "Q = U*R*p/sqrt(b+e); select argmax Q + 1.2*p~*sqrt(N)/(1+n), 3 rounds",
+ "candidates": [
+  {"id": "reflexhold", "idea": "track hold (coasting) on the reflex sensor to bridge bursty misses (DAILY next 31)", "b": 10, "e": 12, "U": 4, "R": 4, "p": 0.7, "Q": 2.39, "n": 2, "probes": ["grep: avlab.reflexfault draws reusable with the same keys, so hold 0 can equal it exactly", "quick run 2 copies x 40 s per cell: 45 s for both"], "kept": true},
+  {"id": "cem", "idea": "cross-entropy scenario generator for AV failures (backlog 7)", "b": 30, "e": 10, "U": 5, "R": 4, "p": 0.4, "Q": 1.26, "n": 1, "probes": ["web: O'Kelly et al. 2018 (arXiv 1811.00145) CE importance sampling; still needs a parameterised scenario family and a replay, >30 min build"], "kept": false, "why": "does not fit 60 min with a powered experiment"},
+  {"id": "rangebias", "idea": "systematic reflex over-reading (bias) instead of zero-mean noise", "b": 5, "e": 6, "U": 2, "R": 3, "p": 0.6, "Q": 1.09, "n": 1, "probes": ["fusion keeps the smaller gap, so a +bias is discarded whenever the delayed view is shorter; effect only after cut-ins, likely small and underpowered vs 7-crash reference"], "kept": false, "why": "reference arm too small to power"},
+  {"id": "burstdose", "idea": "burst length dose curve 0.4/1.0/1.6/2.0 s", "b": 2, "e": 20, "U": 2, "R": 3, "p": 0.6, "Q": 0.77, "n": 0, "kept": false, "why": "re-runs an existing tool on new settings; not a new capability"},
+  {"id": "speedtest", "idea": "speed regression test (backlog 5)", "b": 10, "e": 5, "U": 3, "R": 2, "p": 0.6, "Q": 0.93, "n": 0, "kept": false, "why": "wall-clock tests flaky on shared CPUs (2026-11-28 probe)"},
+  {"id": "seeds", "idea": "AVBench rows with 95% intervals over streams (backlog 6)", "b": 5, "e": 45, "U": 4, "R": 4, "p": 0.6, "Q": 1.36, "n": 0, "kept": false, "why": "b+e > 40 min"},
+  {"id": "humansight", "idea": "sight distance for human drivers (default-off xnet field)", "b": 25, "e": 12, "U": 5, "R": 4, "p": 0.4, "Q": 1.32, "n": 1, "probes": ["needs regression + 5-run speed check of xnet; ~15 min of checks on top"], "kept": false, "why": "does not fit with checks"},
+  {"id": "reflexped", "idea": "reflex for pedestrians and junction conflicts", "b": 25, "e": 10, "U": 4, "R": 4, "p": 0.4, "Q": 1.08, "n": 0, "kept": false, "why": "build > 25 min"},
+  {"id": "leaderid", "idea": "leader identity in avlab.latencyattr (swap vs braking)", "b": 12, "e": 8, "U": 3, "R": 3, "p": 0.5, "Q": 1.01, "n": 0, "kept": false, "why": "analysis of an existing cell, lower unlock"},
+  {"id": "fogbank", "idea": "sight distance per street (fog banks) with xnet.sim.patch_links", "b": 15, "e": 10, "U": 3, "R": 4, "p": 0.5, "Q": 1.2, "n": 0, "kept": false, "why": "lower Q; next in line"}
+ ],
+ "rounds": ["round 1: reflexhold (Q+U 2.39+0.56) -> grep probe", "round 2: cem (1.26+0.62) -> web probe, b too large, p 0.4 kept", "round 3: reflexhold -> quick run passes"],
+ "kept": "reflexhold",
+ "prior_art": ["https://arxiv.org/abs/1907.11306", "https://arxiv.org/abs/2604.13571", "https://arxiv.org/abs/1811.00145"]
+}
