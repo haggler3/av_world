@@ -1,0 +1,139 @@
+{
+ "date": "2026-11-30",
+ "rule": "Q = U R p / sqrt(b + e); pick argmax Q + 1.2 p~ sqrt(N)/(1+n), 3 rounds",
+ "candidates": [
+  {
+   "name": "CEM falsification on a lane scenario with an avoidability reference (backlog 7)",
+   "files": "avlab/falsify.py",
+   "build_min": 20,
+   "exp_min": 5,
+   "prior": 0.6,
+   "U": 5,
+   "R": 4,
+   "Q": 2.4,
+   "n": 3,
+   "kept": true
+  },
+  {
+   "name": "Speed regression test: fail when 200 steps x 16 copies get >5% slower (backlog 5)",
+   "files": "tests/",
+   "build_min": 10,
+   "exp_min": 10,
+   "prior": 0.5,
+   "U": 3,
+   "R": 2,
+   "Q": 0.671,
+   "n": 0,
+   "dropped": "speed test needs repeated timing on a noisy shared CPU; low reader value"
+  },
+  {
+   "name": "Seeds with intervals on AVBench rows (backlog 6)",
+   "files": "avlab/twins.py",
+   "build_min": 10,
+   "exp_min": 45,
+   "prior": 0.7,
+   "U": 4,
+   "R": 3,
+   "Q": 1.133,
+   "n": 0,
+   "dropped": "45 min of compute"
+  },
+  {
+   "name": "Sight limits for human drivers (default-off xnet field)",
+   "files": "xnet/sim.py",
+   "build_min": 25,
+   "exp_min": 15,
+   "prior": 0.5,
+   "U": 4,
+   "R": 4,
+   "Q": 1.265,
+   "n": 0,
+   "dropped": "xnet change + regression + speed check > 40 min with experiment"
+  },
+  {
+   "name": "Hold that bridges reflex bursts",
+   "files": "avlab/reflexfault.py",
+   "build_min": 10,
+   "exp_min": 15,
+   "prior": 0.6,
+   "U": 2,
+   "R": 3,
+   "Q": 0.72,
+   "n": 0,
+   "dropped": "narrow follow-up of yesterday"
+  },
+  {
+   "name": "Other party of each crash in avlab.crashlog",
+   "files": "avlab/crashlog.py",
+   "build_min": 20,
+   "exp_min": 10,
+   "prior": 0.5,
+   "U": 4,
+   "R": 3,
+   "Q": 1.095,
+   "n": 0,
+   "dropped": "useful but no clean experiment today"
+  },
+  {
+   "name": "Delay-aware guard on downward gap jumps",
+   "files": "avlab/latency.py",
+   "build_min": 10,
+   "exp_min": 15,
+   "prior": 0.5,
+   "U": 2,
+   "R": 3,
+   "Q": 0.6,
+   "n": 0,
+   "dropped": "narrow"
+  },
+  {
+   "name": "Scooter road user",
+   "files": "xnet/",
+   "build_min": 40,
+   "exp_min": 10,
+   "prior": 0.3,
+   "U": 4,
+   "R": 4,
+   "Q": 0.679,
+   "n": 0,
+   "dropped": "b+e > 40"
+  },
+  {
+   "name": "Reflex for pedestrians and junctions",
+   "files": "avlab/reflex.py",
+   "build_min": 25,
+   "exp_min": 15,
+   "prior": 0.4,
+   "U": 3,
+   "R": 3,
+   "Q": 0.569,
+   "n": 0,
+   "dropped": "b+e near 40, low prior"
+  }
+ ],
+ "probes": [
+  {
+   "round": 1,
+   "cand": 0,
+   "probe": "grep: avlab.adversary (city ES over adv_* levers) and tail_calibrate (CEM calibration) exist; no lane-level falsifier with avoidability labels",
+   "update": "p 0.6 -> 0.65"
+  },
+  {
+   "round": 2,
+   "cand": 0,
+   "probe": "5-line feasibility: 1024 batched lane scenarios in ~1 s; first version let the cut-in car pass through the leader (fixed)",
+   "update": "p 0.65 -> 0.7"
+  },
+  {
+   "round": 3,
+   "cand": 0,
+   "probe": "clean IDM AV: CEM found 25 'avoidable' failures, an artefact of starting the reference at the first hazard only; fixed by running the reference from each hazard -> 0. Delay+reflex AV: random 12, CEM 155",
+   "update": "p 0.7 -> 0.75"
+  }
+ ],
+ "web": [
+  "https://arxiv.org/abs/2005.02979",
+  "https://arxiv.org/abs/2406.09493"
+ ],
+ "outcome": "kept CEM falsification; pre-registered H1 (CEM beats random per run) failed, p 0.68"
+}
