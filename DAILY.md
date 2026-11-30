@@ -18,7 +18,9 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
 6. **Seeds on every AVBench row**: the leaderboard with 95 % intervals from several random streams.
-7. **A scenario generator** that searches behaviour parameters for AV failures (cross-entropy method), with a replay GIF per failure.
+7. **A scenario generator** (lane-level part done 2026-11-30: `avlab.falsify`, a 7-parameter lane scenario, an avoidability
+   reference driver and a cross-entropy search; plain CEM did not beat random sampling per run). Still open: a search that
+   does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
 
 ## What to try next (running list)
 
@@ -94,7 +96,69 @@ Changes that add a capability. Several earlier ideas were dropped because one of
     about 1.3x; the bursty reflex still cuts the no-reflex crash rate by 91 %. Next: a hold that bridges reflex bursts; a burst-length dose
     curve; a systematic range bias; the reflex for pedestrians and junctions.
 
+32. **Falsification** (2026-11-30): plain CEM locked onto the failure region in 7 of 30 runs and stalled elsewhere (median 2 vs
+    random 4). Next: CEM with restarts or a 3-component mixture; a smooth score (time-to-collision margin relative to the
+    reference) so the search sees the gradient towards avoidable crashes; then falsify learned policies and the latency stack
+    with the envelope; replace the reaction-time reference by the fuzzy safety model of R157 and check the label agreement.
+
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
+
+---
+
+## 2026-11-30 - a falsification search with an avoidability reference
+
+**What changed.** New `avlab/falsify.py`: a straight-lane scenario with 7 parameters (start speed, time gap, leader braking
+and its onset, cut-in gap, speed and time), run for 1024 scenarios at once in one jitted scan, with the AV seeing the scene
+through `avlab.reflex`. A reference driver labels each crash avoidable or not, and a cross-entropy search (CEM) looks for
+avoidable crashes. New `avlab/falsify_plot.py` (replay GIF, figure) and `tests/test_falsify.py` (5 tests). `xnet/` is untouched.
+
+**Why.** Backlog item 7 asked for a scenario generator. Falsification by optimisation, and CEM in particular, is a standard
+way to find simulated failures ([Corso et al., survey, arXiv 2005.02979](https://arxiv.org/abs/2005.02979)). A crash only
+counts against the AV when a competent driver would have avoided it, the idea behind the driver models of UN R157 Annex 3,
+whose limits are studied by [Olleja, Markkula and Bärgman (arXiv 2406.09493)](https://arxiv.org/abs/2406.09493).
+
+**How it works.** With $\theta \in [0,1]^7$ the scenario, $g_{AV}(t)$ the AV's gap and $g_{ref}(t)$ the reference's gap:
+
+```
+reference: start from the AV's state at a hazard time t_h (leader brake onset, cut-in);
+           keep speed for 0.75 s; then brake at 7.6 m/s^2 until no faster than the car in front.
+           With two hazards, run it from each; avoidable = both keep g_ref > 0 from their hazard on.
+fail(θ)  = (min_t g_AV <= 0) and avoidable(θ)
+score(θ) = min_t g_AV  if avoidable else 50 m
+CEM:  mu, sd = 0.5, 0.3;  8 generations of 128 draws θ ~ N(mu, sd²) clipped to the cube;
+      elite = 13 lowest scores;  (mu, sd) <- 0.3 (mu, sd) + 0.7 (mean, std of elite), sd >= 0.02
+random: 1024 uniform draws (same number of simulations)
+```
+
+**Experiment** (pre-registered in `results/daily/2026-11-30/predictions.md`). AV under test: careful IDM behind a 2.0 s
+delayed view with prediction and a 10 m reflex. H1: CEM finds more avoidable failures than random sampling per 1024
+simulations; 30 paired seeds; two-sided Wilcoxon signed-rank, bar $p < 0.05$. Probes before the run: 155 vs 12 on one seed.
+Secondary (Holm over 2): distinct failures (unit-cube distance at least 0.15); seeds with any failure. Sanity: CEM on a
+clean-sensor AV should find 0.
+
+**Result.** H1 failed.
+
+| per 1024 simulations, 30 seeds | CEM | random |
+|---|---|---|
+| avoidable failures, median per seed | 2 | 4 |
+| avoidable failures, total | 890 | 116 |
+| seeds with at least one failure | 22 | 29 |
+| clean-sensor AV, failures per seed | 0 in all 30 | |
+
+Wilcoxon $p = 0.68$. The pooled ratio is 7.6 (seed bootstrap 95 % 2.9 to 14.0), carried by 7 runs that locked onto the
+failure region and found 35 to 248 each; in 8 runs CEM found none. Secondary: distinct failures $p = 0.68$; seeds with a
+failure favour random, raw $p = 0.039$, Holm $p = 0.078$. Post hoc (`results/falsify/posthoc.json`, not pre-registered):
+smoothing 0.3, 256 x 4, and elite 20 % gave medians 2.5, 2.5 and 3 (Holm-corrected $p \ge 0.24$). Every one of the 116
+failures random sampling found starts at 12.3 m/s or faster with leader braking of at least 2.6 m/s²: the delay-plus-reflex
+AV fails when a hard-braking leader is beyond the 10 m reflex at speed.
+
+![falsify](img/falsify.png)  GIF: [docs/img/falsify_replay.gif](img/falsify_replay.gif)
+
+**Limits.** The score gives no slope inside the 50 m "unavoidable" plateau or across safe near-misses, so CEM collapses onto
+whatever near-miss it meets first. The reference is a simple reaction-time model; R157's fuzzy safety model may label
+differently. One lane, one policy.
+
+**Next.** CEM with restarts or a mixture; a smoother score; falsify learned policies and the envelope.
 
 ---
 
