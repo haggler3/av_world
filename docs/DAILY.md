@@ -18,7 +18,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
 6. **Seeds on every AVBench row**: the leaderboard with 95 % intervals from several random streams.
-7. **A scenario generator** (lane-level part done 2026-11-30: `avlab.falsify`, a 7-parameter lane scenario, an avoidability
+7. **A scenario generator** (restarts and a smooth score added 2026-12-01; they fix stalls but do not beat random; lane-level part done 2026-11-30: `avlab.falsify`, a 7-parameter lane scenario, an avoidability
    reference driver and a cross-entropy search; plain CEM did not beat random sampling per run). Still open: a search that
    does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
 
@@ -102,6 +102,33 @@ Changes that add a capability. Several earlier ideas were dropped because one of
     with the envelope; replace the reaction-time reference by the fuzzy safety model of R157 and check the label agreement.
 
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
+
+---
+
+## 2026-12-01 - plateau-free score and restarts for the falsification search
+
+**What changed.** `avlab/falsify.py` gains `smooth_score` (adds `smooth` to `simulate` output), `cem_restarts` (R restarts of G generations, later restarts start away from earlier ones) and `--restarts` (the 40-seed comparison). New `avlab/falsify_restarts_plot.py`, 2 tests in `tests/test_falsify.py`. `xnet/` is untouched.
+
+**Why.** Plain CEM stalled on 2026-11-30 (see Next 32). The score gave every unavoidable scenario 50, so the search had no slope there; restarts follow the standard remedy for premature convergence of CEM.
+
+**How it works.** Score for the AV minimum gap $g$ and the reference minimum gap $g_{ref}$: $s = \min(g,100) - \min(g_{ref},100)$ if $g_{ref} > 0$, else $20 - g_{ref}$. Lowest wins. Each restart starts from $N(0.5, 0.3^2)$; from restart 2 on, generation 1 keeps the 128 of 512 draws farthest from earlier restarts' final means. Budget 1024 runs in every arm.
+
+**Experiment.** H1 (written before the run, `results/daily/2026-12-01/predictions.md`): restarts (R=4, G=2) find more distinct avoidable failures per seed than plain CEM, 40 paired seeds, two-sided Wilcoxon p < 0.05. Three secondary tests, Holm corrected.
+
+**Result.**
+
+| arm | median distinct | mean distinct | seeds with a failure (of 40) |
+|---|---|---|---|
+| plain CEM | 1 | 22.8 | 26 |
+| smooth score, one run | 2 | 3.0 | 34 |
+| restarts | 3 | 3.7 | 38 |
+| uniform random | 4 | 4.0 | 40 |
+
+H1 failed: median paired difference +2 (95% 0.5 to 2), Wilcoxon p = 0.29. The mean for plain CEM is pulled up by 7 seeds that found 60 to 200 distinct points in one region. Secondary, Holm: seeds with a failure, restarts vs plain 38 vs 26 (13 vs 1 discordant), p = 0.0055; restarts vs random p = 1.0; smooth score alone vs plain p = 1.0. The clean-sensor AV had 0 failures in 40 seeds. Restarts fix the stalls but no search beat uniform random here. Figure `docs/img/falsify_restarts.png`, GIF `docs/img/falsify_restarts.gif`, data `results/falsify/falsify_restarts.json`.
+
+**Limits.** Failures are about 0.4% of the cube, so 1024 random runs already cover it; a search can only win where failures are rarer or the space larger. The R=4, G=2 setting was picked on a 10-seed probe.
+
+**Next.** Falsify a harder system (the latency stack with the envelope) where random finds nothing; a failure classifier as the score.
 
 ---
 

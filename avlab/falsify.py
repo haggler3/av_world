@@ -156,10 +156,21 @@ def simulate(theta, model=None, return_traj=False):
     out["avoidable"] = out["ref_min_gap"] > 0
     out["fail"] = out["hit"] & out["avoidable"]
     out["score"] = jnp.where(out["avoidable"], out["min_gap"], UNAVOIDABLE)
+    out["smooth"] = smooth_score(out["min_gap"], out["ref_min_gap"])
     if return_traj:
         out["traj"] = dict(gap=tr[0], ref_gap1=tr[1], ref_gap2=tr[2], v=tr[3], v_front=tr[4], seen=tr[5])
         out["t_h1"], out["t_h2"] = t_h1, t_h2
     return out
+
+
+def smooth_score(av_gap, ref_gap):
+    """A search score with no plateau. Failures (AV gap <= 0 while the reference keeps a gap) score below 0.
+
+    avoidable (ref_gap > 0):  av_gap - ref_gap       (negative once the AV does worse than the reference by its own margin)
+    unavoidable:              UNAVOIDABLE_BASE - ref_gap   (positive and larger the deeper the reference crashes, so the search
+                                                      still sees a slope towards the edge of the avoidable region)
+    The lowest score is wanted. Unlike `score`, scenarios the reference also hits are ranked, not tied at 50."""
+    return jnp.where(ref_gap > 0, jnp.minimum(av_gap, 1e2) - jnp.minimum(ref_gap, 1e2), 20.0 - ref_gap)
 
 
 @functools.lru_cache(None)
@@ -183,6 +194,36 @@ def cem(key, model=None, n=128, G=8, rho=0.1, alpha=0.7, sd_min=0.02):
         sd = jnp.maximum((1 - alpha) * sd + alpha * el.std(0), sd_min)
         ths.append(np.asarray(th)); scs.append(np.asarray(r["score"])); fails.append(np.asarray(r["fail"]))
     return np.concatenate(ths), np.concatenate(scs), np.concatenate(fails), (np.asarray(mu), np.asarray(sd))
+
+
+def cem_restarts(key, model=None, n=128, R=4, G=2, rho=0.1, alpha=0.7, sd_min=0.02, score="smooth"):
+    """R independent CEM runs of G generations of n scenarios each (budget R*G*n, as `cem` with R*G generations).
+    Each restart starts from a fresh wide Gaussian (mu = 0.5, sd = 0.3), except that the first generation of restart r > 0 is
+    drawn only from points at least 0.25 (unit-cube distance) from every earlier restart's final mean, when such points exist
+    among 4n candidates (otherwise it takes the 4n candidates' farthest n). Returns thetas, scores, fail flags, restart index."""
+    from avlab import reflex as RF
+    sim = _sim(RF.Reflex() if model is None else model)
+    ne = max(int(n * rho), 2)
+    ths, scs, fails, ridx, centres = [], [], [], [], []
+    for r in range(R):
+        mu, sd = jnp.full(7, 0.5), jnp.full(7, 0.3)
+        for g in range(G):
+            key, k = jax.random.split(key)
+            if g == 0 and centres:
+                cand = jnp.clip(mu + sd * jax.random.normal(k, (4 * n, 7)), 0.0, 1.0)
+                d = jnp.min(jnp.linalg.norm(cand[:, None, :] - jnp.stack(centres)[None], axis=-1), axis=1)
+                th = cand[jnp.argsort(-d)[:n]]
+            else:
+                th = jnp.clip(mu + sd * jax.random.normal(k, (n, 7)), 0.0, 1.0)
+            out = sim(th)
+            sc = out["smooth"] if score == "smooth" else out["score"]
+            el = th[jnp.argsort(sc)[:ne]]
+            mu = (1 - alpha) * mu + alpha * el.mean(0)
+            sd = jnp.maximum((1 - alpha) * sd + alpha * el.std(0), sd_min)
+            ths.append(np.asarray(th)); scs.append(np.asarray(sc)); fails.append(np.asarray(out["fail"]))
+            ridx += [r] * n
+        centres.append(mu)
+    return np.concatenate(ths), np.concatenate(scs), np.concatenate(fails), np.asarray(ridx)
 
 
 def random_search(key, model=None, n=128, G=8):
@@ -258,6 +299,61 @@ def summarise(rows, budget):
                 p_secondary_holm=dict(zip(["distinct", "any_failure_mcnemar"], holm([p2, p3]).tolist())))
 
 
+def experiment2(seeds=40, n=128, model=None, base=5000):
+    """2026-12-01: plain CEM vs smooth-score CEM vs restart CEM vs uniform random, same budget (8 generations of n), per seed."""
+    rows = []
+    for s in range(seeds):
+        row = dict(seed=s)
+        for name, fn in (("plain", lambda k: cem_restarts(k, model, n, 1, 8, score="old")),
+                         ("smooth", lambda k: cem_restarts(k, model, n, 1, 8, score="smooth")),
+                         ("restart", lambda k: cem_restarts(k, model, n, 4, 2, score="smooth")),
+                         ("random", lambda k: random_search(k, model, n, 8))):
+            out = fn(jax.random.PRNGKey(base + s))
+            th, f = out[0], out[2]
+            row[name] = dict(fail=int(f.sum()), distinct=distinct(th[f]) if f.any() else 0)
+        rows.append(row)
+    return rows
+
+
+def summarise2(rows):
+    g = lambda m, k: np.array([r[m][k] for r in rows])
+    p1 = wilcoxon(g("restart", "distinct"), g("plain", "distinct"))
+    p_s1 = wilcoxon(g("restart", "distinct"), g("random", "distinct"))
+    p_s3 = wilcoxon(g("smooth", "distinct"), g("plain", "distinct"))
+    from scipy import stats
+    a, b = int(((g("restart", "fail") > 0) & (g("plain", "fail") == 0)).sum()), int(((g("restart", "fail") == 0) & (g("plain", "fail") > 0)).sum())
+    p_s2 = float(stats.binomtest(a, a + b).pvalue) if a + b else 1.0
+    rng = np.random.default_rng(0)
+    idx = rng.integers(0, len(rows), (5000, len(rows)))
+    d = (g("restart", "distinct") - g("plain", "distinct"))
+    boot = np.median(d[idx], axis=1)
+    ps = [p_s1, p_s2, p_s3]
+    return dict(seeds=len(rows), p_H1=p1, median_distinct={m: float(np.median(g(m, "distinct"))) for m in ("plain", "smooth", "restart", "random")},
+                mean_distinct={m: float(g(m, "distinct").mean()) for m in ("plain", "smooth", "restart", "random")},
+                seeds_with_failure={m: int((g(m, "fail") > 0).sum()) for m in ("plain", "smooth", "restart", "random")},
+                median_diff_restart_minus_plain=float(np.median(d)), median_diff_ci=[float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))],
+                p_secondary_raw=dict(restart_vs_random=p_s1, seeds_restart_vs_plain=p_s2, smooth_vs_plain=p_s3),
+                p_secondary_holm=dict(zip(["restart_vs_random", "seeds_restart_vs_plain", "smooth_vs_plain"], holm(ps).tolist())),
+                discordant=dict(restart_only=a, plain_only=b))
+
+
+def main2():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--quick", action="store_true")
+    a = ap.parse_args()
+    from avlab import reflex as RF
+    t0 = time.time()
+    rows = experiment2(3 if a.quick else 40)
+    summ = summarise2(rows)
+    clean = RF.Reflex(delay_s=0.0, range_m=0.0)
+    summ["clean_restart_fail_per_seed"] = [int(cem_restarts(jax.random.PRNGKey(5000 + s), clean)[2].sum()) for s in range(3 if a.quick else 40)]
+    summ["seconds"] = round(time.time() - t0, 1)
+    print(json.dumps(summ, indent=1))
+    if not a.quick:
+        os.makedirs(OUT, exist_ok=True)
+        json.dump(dict(summary=summ, rows=rows), open(f"{OUT}/falsify_restarts.json", "w"), indent=1)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")
@@ -281,4 +377,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if "--restarts" in sys.argv:
+        sys.argv.remove("--restarts")
+        main2()
+    else:
+        main()

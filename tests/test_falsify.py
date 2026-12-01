@@ -40,3 +40,16 @@ def test_cem_shapes_and_holm():
     assert th.shape == (64, 7) and sc.shape == (64,) and f.dtype == bool and mu.shape == (7,) and (sd >= 0.02).all()
     assert np.allclose(F.holm([0.01, 0.04, 0.03]), [0.03, 0.06, 0.06])
     assert F.distinct(np.zeros((5, 7))) == 1
+
+
+def test_smooth_score_orders_and_has_no_plateau():
+    s = F.smooth_score(jnp.asarray([-2.0, 3.0, -1.0, -1.0]), jnp.asarray([4.0, 4.0, -3.0, -9.0]))
+    s = np.asarray(s)
+    assert s[0] < s[1] < 0 + 20 and s[0] < 0          # a failure scores below a safe avoidable run
+    assert s[2] != s[3] and s[2] < s[3]               # unavoidable runs are ranked, not tied; shallower is closer to avoidable
+    assert s[1] < s[2]                                # any avoidable run ranks ahead of an unavoidable one
+
+
+def test_cem_restarts_shapes_and_budget():
+    th, sc, f, ridx = F.cem_restarts(jax.random.PRNGKey(1), None, n=16, R=3, G=2)
+    assert th.shape == (96, 7) and sc.shape == (96,) and f.shape == (96,) and set(ridx) == {0, 1, 2}

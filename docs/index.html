@@ -499,6 +499,18 @@
     </div>
 
     <div class="result">
+      <figure><img width="512" height="264" src="img/falsify_restarts.gif" alt="Animation: two scatter plots of search samples by generation, plain CEM and restart CEM, with failures in orange" loading="lazy"></figure>
+      <div class="text">
+        <div><h3>Falsification search with restarts</h3>
+          <p>A plateau-free score and 4 restarts, 40 seeds, 1024 simulations per search, pre-registered (no simulator change).
+            <a href="https://github.com/haggler3/av_world/blob/main/docs/DAILY.md">the tests and numbers</a> &middot; <a href="img/falsify_restarts.png">figure</a>.</p></div>
+        <ul>
+          <li>Restarts did not beat plain CEM on distinct failures (median 3 vs 1, p 0.29, failed), but found a failure in 38 of 40 seeds vs 26 (Holm p 0.0055). Uniform random found one in 40 of 40.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="result">
       <figure><img width="512" height="288" src="img/falsify_replay.gif" alt="Animation: in a scenario found by the falsification search, a leader brakes at 7.2 m/s squared from 14.9 m/s; the AV with a 2 s delayed view and a 10 m reflex makes contact while a reaction-time reference driver and a clean-sensor AV stop with gaps left" loading="lazy"></figure>
       <div class="text">
         <div><h3>Falsification: searching for avoidable crashes</h3>
