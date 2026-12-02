@@ -1,0 +1,35 @@
+{
+ "date": "2026-12-02",
+ "candidates": [
+  {
+   "id": "CEM restarts + smooth score",
+   "p": 0.6,
+   "note": "kept; 10 s experiment"
+  },
+  {
+   "id": "speed regression test (backlog 5)",
+   "p": 0.5,
+   "note": "dropped: not a new capability"
+  },
+  {
+   "id": "seeds on every AVBench row",
+   "p": 0.5,
+   "note": "dropped: ~45 min"
+  },
+  {
+   "id": "human sight limits",
+   "p": 0.4,
+   "note": "dropped: needs xnet change, regression + speed check"
+  },
+  {
+   "id": "junction-box twin divergence",
+   "p": 0.4,
+   "note": "dropped: long compute"
+  }
+ ],
+ "probes": [
+  "--v2 --quick: smooth arm gave 251 failures in 2 seeds, restarts looked promising"
+ ],
+ "kept": "CEM restarts + smooth score",
+ "note": "abbreviated search under time limits"
+}

@@ -185,6 +185,32 @@ def cem(key, model=None, n=128, G=8, rho=0.1, alpha=0.7, sd_min=0.02):
     return np.concatenate(ths), np.concatenate(scs), np.concatenate(fails), (np.asarray(mu), np.asarray(sd))
 
 
+def smooth_score(r):
+    """Smooth score: AV min gap if the reference avoids, else 50 - ref_min_gap (>= 50, lower the closer to avoidable)."""
+    return jnp.where(r["avoidable"], r["min_gap"], UNAVOIDABLE - r["ref_min_gap"])
+
+
+def cem2(key, model=None, n=64, G=4, R=4, smooth=True, rho=0.1, alpha=0.7, sd_min=0.02):
+    """R independent CEM restarts of G generations of n draws (R*G*n simulations in all), optionally with the smooth score.
+    Returns thetas, scores (the plain score of `simulate`), fail flags, as `cem` does."""
+    from avlab import reflex as RF
+    sim = _sim(RF.Reflex() if model is None else model)
+    ne = max(int(n * rho), 2)
+    ths, scs, fails = [], [], []
+    for _ in range(R):
+        mu, sd = jnp.full(7, 0.5), jnp.full(7, 0.3)
+        for _g in range(G):
+            key, k = jax.random.split(key)
+            th = jnp.clip(mu + sd * jax.random.normal(k, (n, 7)), 0.0, 1.0)
+            r = sim(th)
+            sc = smooth_score(r) if smooth else r["score"]
+            el = th[jnp.argsort(sc)[:ne]]
+            mu = (1 - alpha) * mu + alpha * el.mean(0)
+            sd = jnp.maximum((1 - alpha) * sd + alpha * el.std(0), sd_min)
+            ths.append(np.asarray(th)); scs.append(np.asarray(r["score"])); fails.append(np.asarray(r["fail"]))
+    return np.concatenate(ths), np.concatenate(scs), np.concatenate(fails)
+
+
 def random_search(key, model=None, n=128, G=8):
     from avlab import reflex as RF
     sim = _sim(RF.Reflex() if model is None else model)
@@ -234,6 +260,37 @@ def experiment(seeds=30, n=128, G=8, model=None):
     return rows
 
 
+def experiment2(seeds=30, model=None):
+    """Random vs three CEM variants at 1024 simulations per seed. Variants: full (R=4, smooth), restarts (R=4), smooth (R=1)."""
+    rows = []
+    for s in range(seeds):
+        _, _, f_r = random_search(jax.random.PRNGKey(2000 + s), model)
+        th_f, _, f_f = cem2(jax.random.PRNGKey(1000 + s), model, 64, 4, 4, True)
+        th_a, _, f_a = cem2(jax.random.PRNGKey(1000 + s), model, 64, 4, 4, False)
+        th_b, _, f_b = cem2(jax.random.PRNGKey(1000 + s), model, 128, 8, 1, True)
+        rows.append(dict(seed=s, rnd=int(f_r.sum()), full=int(f_f.sum()), restarts=int(f_a.sum()), smooth=int(f_b.sum()),
+                         full_distinct=distinct(th_f[f_f]), restarts_distinct=distinct(th_a[f_a]),
+                         smooth_distinct=distinct(th_b[f_b]), rnd_distinct=0))
+    return rows
+
+
+def summarise2(rows, budget=1024):
+    r = np.array([x["rnd"] for x in rows]); out = dict(budget=budget, seeds=len(rows), rnd_total=int(r.sum()))
+    rng = np.random.default_rng(0); idx = rng.integers(0, len(rows), (5000, len(rows)))
+    ps = {}
+    for k in ("full", "restarts", "smooth"):
+        c = np.array([x[k] for x in rows])
+        q = (c[idx].sum(1) + 0.5) / (r[idx].sum(1) + 0.5)
+        ps[k] = wilcoxon(c, r)
+        out[k] = dict(total=int(c.sum()), median=float(np.median(c)), ratio=float((c.sum() + .5) / (r.sum() + .5)),
+                      ratio_ci=[float(np.percentile(q, 2.5)), float(np.percentile(q, 97.5))], p=ps[k],
+                      seeds_with_failure=int((c > 0).sum()), distinct_median=float(np.median([x[k + "_distinct"] for x in rows])))
+    out["random_seeds_with_failure"] = int((r > 0).sum())
+    hp = holm([ps["restarts"], ps["smooth"]])
+    out["holm_secondary"] = dict(restarts=float(hp[0]), smooth=float(hp[1]))
+    return out
+
+
 def summarise(rows, budget):
     cf = np.array([r["cem_fail"] for r in rows]); rf = np.array([r["rnd_fail"] for r in rows])
     cd = np.array([r["cem_distinct"] for r in rows]); rd = np.array([r["rnd_distinct"] for r in rows])
@@ -262,8 +319,22 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--seeds", type=int, default=30)
+    ap.add_argument("--v2", action="store_true", help="2026-12-02 comparison: restarts and smooth score")
     a = ap.parse_args()
     t0 = time.time()
+    if a.v2:
+        from avlab import reflex as RF
+        seeds = 2 if a.quick else a.seeds
+        rows = experiment2(seeds)
+        summ = summarise2(rows)
+        clean = RF.Reflex(delay_s=0.0, range_m=0.0)
+        summ["clean_full_fail_per_seed"] = [int(cem2(jax.random.PRNGKey(1000 + s), clean)[2].sum()) for s in range(seeds)]
+        summ["seconds"] = round(time.time() - t0, 1)
+        print(json.dumps(summ, indent=1))
+        if not a.quick:
+            os.makedirs(OUT, exist_ok=True)
+            json.dump(dict(summary=summ, rows=rows), open(f"{OUT}/falsify2.json", "w"), indent=1)
+        return
     seeds = 2 if a.quick else a.seeds
     rows = experiment(seeds)
     summ = summarise(rows, 128 * 8)
