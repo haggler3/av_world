@@ -18,7 +18,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
 6. **Seeds on every AVBench row**: the leaderboard with 95 % intervals from several random streams.
-7. **A scenario generator** (lane-level part done 2026-11-30: `avlab.falsify`, a 7-parameter lane scenario, an avoidability
+7. **A scenario generator** (restarts done 2026-12-02, 2.4x random; lane-level part done 2026-11-30: `avlab.falsify`, a 7-parameter lane scenario, an avoidability
    reference driver and a cross-entropy search; plain CEM did not beat random sampling per run). Still open: a search that
    does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
 
@@ -104,6 +104,41 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
 
 ---
+
+## 2026-12-02 - Falsification search with restarts (`avlab.falsify.cem2`)
+
+**What changed.** `avlab/falsify.py` gained `cem2` (R independent CEM restarts, optional smooth score), `experiment2`, `summarise2` and a
+`--v2` flag; new `avlab/falsify2_plot.py`, `docs/img/falsify2.png`, one test in `tests/test_falsify.py`. `xnet/` is untouched.
+**Why.** The 2026-11-30 search collapsed in 7 of 30 runs. Restarts are the standard cure for a search that locks onto one mode
+(multi-start / mixture CEM, see the CEM falsification survey [arXiv 2005.02979](https://arxiv.org/abs/2005.02979)).
+
+**How it works.**
+```
+for r in 1..R:  mu, sd = 0.5, 0.3
+    for g in 1..G: draw n thetas ~ N(mu, sd^2) clipped to [0,1]; score s(theta)
+                   elite = n*0.1 lowest; (mu, sd) <- 0.3 (mu, sd) + 0.7 (mean, std of elite), sd >= 0.02
+smooth s = min AV gap if avoidable else 50 - ref_min_gap      (plain s = 50 if unavoidable)
+arms (1024 simulations each): random; smooth only (R=1, n=128, G=8); restarts only (R=4, n=64, G=4); both
+```
+**Experiment** (`results/daily/2026-12-02/predictions.md`, written before the run). H1: restarts + smooth find more avoidable
+failures than random, 30 paired seeds, two-sided Wilcoxon, p < 0.05. Secondary, Holm over 2: restarts only, smooth only.
+
+**Result** (`results/falsify/falsify2.json`). H1 met.
+
+| arm | total failures | median per seed | ratio to random (95 %) | Wilcoxon p | seeds with a failure |
+|---|---|---|---|---|---|
+| random | 116 | 4 | 1 | | 29 |
+| restarts + smooth | 284 | 6 | 2.44 (1.50 to 3.64) | 0.024 | 27 |
+| restarts only | 284 | 6 | 2.44 (1.50 to 3.64) | 0.024 (Holm 0.048) | 27 |
+| smooth only | 890 | 2 | 7.64 (2.94 to 13.98) | 0.68 (Holm 0.68) | 22 |
+
+Restarts roughly double the per-seed yield, and the clean-sensor AV still gives 0 failures. The smooth score is inert: with it
+the counts equal the plain-score search seed for seed (890 failures), because the elite are avoidable scenarios in either case.
+The "restarts + smooth" and "restarts only" rows are identical for the same reason.
+**Limits.** One scenario family and one AV; the restart split (4x64x4) was not tuned; the gain is 2x, and 27 of 30 seeds
+still find something, so random is also fine at this budget.
+**Next.** A failure classifier or a mixture that spreads restarts across modes; falsify the latency stack with the envelope on;
+distinct-mode counts (the median distinct count is 6, same as failures).
 
 ## 2026-11-30 - a falsification search with an avoidability reference
 

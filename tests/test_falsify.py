@@ -40,3 +40,11 @@ def test_cem_shapes_and_holm():
     assert th.shape == (64, 7) and sc.shape == (64,) and f.dtype == bool and mu.shape == (7,) and (sd >= 0.02).all()
     assert np.allclose(F.holm([0.01, 0.04, 0.03]), [0.03, 0.06, 0.06])
     assert F.distinct(np.zeros((5, 7))) == 1
+
+
+def test_cem2_budget_and_smooth_score():
+    th, sc, f = F.cem2(jax.random.PRNGKey(4), None, n=16, G=2, R=3)
+    assert th.shape == (96, 7) and sc.shape == (96,) and f.dtype == bool
+    r = F.simulate(jax.random.uniform(jax.random.PRNGKey(0), (64, 7)))
+    s = np.asarray(F.smooth_score(r)); av = np.asarray(r["avoidable"])
+    assert (s[av] == np.asarray(r["min_gap"])[av]).all() and (s[~av] >= F.UNAVOIDABLE).all()
