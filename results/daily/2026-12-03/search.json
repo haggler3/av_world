@@ -1,0 +1,62 @@
+{
+ "date": "2026-12-03",
+ "formula": "Q=U*R*p/sqrt(b+e); full numeric scoring not recorded; checks: grep falsify, 16384-run failure classification, 262144-run truth (6 s), 6-rep quick, 5 tuning variants",
+ "candidates": [
+  {
+   "idea": "pfail: CE importance-sampling estimate of P(fail)",
+   "prior": 0.5,
+   "outcome": "kept: built; failed experiment"
+  },
+  {
+   "idea": "failure-mode classifier by ablation",
+   "prior": 0.4,
+   "outcome": "probe: all 85 of 16384 failures need BOTH hazards, so one mode; dropped (ablate flag kept)"
+  },
+  {
+   "idea": "mode-diverse restarts",
+   "prior": 0.3,
+   "outcome": "dropped: modes differ only by hazard order (2), random finds both"
+  },
+  {
+   "idea": "speed benchmark test (backlog 5)",
+   "prior": 0.6,
+   "outcome": "not chosen: no experiment"
+  },
+  {
+   "idea": "seeds on AVBench rows",
+   "prior": 0.5,
+   "outcome": "dropped: >40 min"
+  },
+  {
+   "idea": "sight limits for humans (xnet change)",
+   "prior": 0.4,
+   "outcome": "dropped: needs regression+speed checks"
+  },
+  {
+   "idea": "fog banks via patch_links",
+   "prior": 0.4,
+   "outcome": "dropped: time"
+  },
+  {
+   "idea": "subset simulation (splitting)",
+   "prior": 0.4,
+   "outcome": "merged into pfail as a follow-up"
+  },
+  {
+   "idea": "envelope + latency falsification",
+   "prior": 0.4,
+   "outcome": "dropped: time"
+  },
+  {
+   "idea": "crash-log other party",
+   "prior": 0.5,
+   "outcome": "dropped: time"
+  },
+  {
+   "idea": "one-line scenario API",
+   "prior": 0.3,
+   "outcome": "dropped"
+  }
+ ],
+ "kept": "pfail"
+}

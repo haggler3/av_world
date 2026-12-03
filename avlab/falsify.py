@@ -81,12 +81,16 @@ def front(p, t, x):
     return lx - L, lv
 
 
-def simulate(theta, model=None, return_traj=False):
+def simulate(theta, model=None, return_traj=False, ablate=None):
     """Run AV and reference on every scenario. Returns dict of [N] arrays (and [T, N] traces if return_traj)."""
     from avlab import reflex as RF
     from avlab import teb as T
     model = RF.Reflex() if model is None else model
     p = decode(theta)
+    if ablate == "cut":        # no cut-in car ever appears (diagnostic: which hazard causes a failure)
+        p["tc"] = jnp.full_like(p["tc"], 1e6)
+    elif ablate == "brake":    # the leader never brakes
+        p["b"] = jnp.zeros_like(p["b"])
     n = theta.shape[0]
     K = int(T_S / DT)
     t_b = p["tb"] + jnp.where(p["b"] > 0.05, 0.0, jnp.inf)
@@ -163,8 +167,8 @@ def simulate(theta, model=None, return_traj=False):
 
 
 @functools.lru_cache(None)
-def _sim(model):
-    return jax.jit(lambda th: simulate(th, model))
+def _sim(model, ablate=None):
+    return jax.jit(lambda th: simulate(th, model, ablate=ablate))
 
 
 def cem(key, model=None, n=128, G=8, rho=0.1, alpha=0.7, sd_min=0.02):
