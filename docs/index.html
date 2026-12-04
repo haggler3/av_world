@@ -499,6 +499,18 @@
     </div>
 
     <div class="result">
+      <figure><img width="640" height="240" src="img/failmap.gif" alt="Animation: 1024 simulations of random sampling, restart CEM and cluster-guided search in the plane of speed and leader braking; failures are orange and pile up in the top-right corner for the guided search" loading="lazy"></figure>
+      <div class="text">
+        <div><h3>A failure map, and a search that follows it</h3>
+          <p>262,144 uniform lane scenarios put the AV's avoidable-failure rate at 0.38&nbsp;% (95&nbsp;% 0.36&ndash;0.41); failures need high speed, a short time gap and a fast cut-in. A search that clusters the failures it has found and samples around them found 22.9&times; the failures of restart CEM per 1024 simulations (95&nbsp;% 16.3&ndash;34.4, Wilcoxon p 4e-6, pre-registered).
+            <a href="https://github.com/haggler3/av_world/blob/main/docs/DAILY.md">the tests and numbers</a> &middot; <a href="img/failmap.png">figure</a>.</p></div>
+        <ul>
+          <li>Most of that yield is exploitation of one broad region: the map has one mode (k = 1). Two of 30 seeds found 0 and 2 failures in the first 256 draws and stayed stuck.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="result">
       <figure><img width="512" height="288" src="img/falsify_replay.gif" alt="Animation: in a scenario found by the falsification search, a leader brakes at 7.2 m/s squared from 14.9 m/s; the AV with a 2 s delayed view and a 10 m reflex makes contact while a reaction-time reference driver and a clean-sensor AV stop with gaps left" loading="lazy"></figure>
       <div class="text">
         <div><h3>Falsification: searching for avoidable crashes</h3>

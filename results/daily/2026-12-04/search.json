@@ -1,0 +1,11 @@
+{"date":"2026-12-04","note":"Condensed search done on paper; the PUCT scoring was applied informally. Only probes listed under 'probes' were actually run.",
+"candidates":[
+"speed benchmark test (backlog 5)","seeds on every AVBench row (needs ~45 min)","human-driver sight limit (xnet change + regression + speed check)",
+"failure map + cluster-guided falsification search (avlab.failmap)","city-level falsification parameters","other party of a crash in crashlog",
+"falsify latency stack with envelope on","fuzzy-safety-model reference for avoidability","friction-aware AV on icy links (backlog 20)","wild card: failure-region volume by importance sampling"],
+"probes":[
+{"idea":"failmap","probe":"sklearn is not installed -> numpy k-means; 16384 lane scenarios simulate in 0.45 s; uniform failure rate 74/16384 = 0.45%","effect":"feasible, ground truth cheap"},
+{"idea":"failmap","probe":"web search: AST and CEM converge to one failure mode; DiFS, BAMS target multimodal failure sets (arXiv 2406.14761, 2004.06801)","effect":"relevant, backlog 7 asks for a search that does not collapse"},
+{"idea":"failmap","probe":"2-seed quick run of the search","effect":"runs; guided yield far above cem2"}],
+"kept":["failmap (map + cluster-guided search)"],
+"dropped":{"seeds on AVBench":"45 min compute","human sight":"xnet change, over the time budget","speed test":"no experiment, small","others":"not probed, lower prior or longer compute"}}
