@@ -18,11 +18,13 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
 6. **Seeds on every AVBench row**: the leaderboard with 95 % intervals from several random streams.
-7. **A scenario generator** (restarts done 2026-12-02, 2.4x random; lane-level part done 2026-11-30: `avlab.falsify`, a 7-parameter lane scenario, an avoidability
+7. **A scenario generator** (failure map and cluster-guided search done 2026-12-04, `avlab.failmap`; restarts done 2026-12-02, 2.4x random; lane-level part done 2026-11-30: `avlab.falsify`, a 7-parameter lane scenario, an avoidability
    reference driver and a cross-entropy search; plain CEM did not beat random sampling per run). Still open: a search that
    does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
 
 ## What to try next (running list)
+
+0. **Failure map of a second AV stack** (2026-12-04): run `avlab.failmap` with the envelope or a 1.0 s latency model; look for k > 1; compare searches by importance-weighted volume, not yield.
 
 1. **Check which random stream the L4 leaderboard used** (carried over). Re-score the rule-based AV on CPU with `unsafe_rbg` and compare with the stored GPU row.
 2. **Seeds with intervals on every leaderboard row** (carried over): `avlab.twins.bench` with `restream=1..N`, ~45 min, split over days.
@@ -102,6 +104,38 @@ Changes that add a capability. Several earlier ideas were dropped because one of
     with the envelope; replace the reaction-time reference by the fuzzy safety model of R157 and check the label agreement.
 
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
+
+---
+
+## 2026-12-04 - Failure map and cluster-guided falsification (`avlab.failmap`)
+
+**What changed.** New `avlab/failmap.py` (uniform Monte Carlo map of the lane falsifier, numpy k-means, `mode_search`), `avlab/failmap_plot.py`,
+`tests/test_failmap.py` (4 tests), `docs/img/failmap.png`, `docs/img/failmap.gif`, `results/failmap/failmap.json`, `results/daily/2026-12-04/`. `xnet/` is untouched.
+**Why.** Optimisation-based falsifiers converge on one failure mode (see [DiFS, arXiv 2406.14761](https://arxiv.org/abs/2406.14761); adaptive importance sampling for
+failure ranking, [arXiv 2004.06801](https://arxiv.org/abs/2004.06801)); a map gives ground truth to judge them against.
+
+**How it works.**
+```
+map:    draw N = 262144 thetas ~ U[0,1]^7; simulate; p = failures / N (Wilson 95 %); k-means (k by silhouette) on the failures
+search: n0 = 256 uniform draws; repeat 3 times:
+          cluster the failures found so far (k <= 3); give cluster j weight 1/(1 + size_j);
+          draw 256 thetas: cluster ~ weights, theta ~ N(centre, max(1.5 std, 0.04)^2) clipped; 10 % uniform instead
+```
+**Experiment** (`results/daily/2026-12-04/predictions.md`, written before the run). H1: `mode_search` finds more avoidable failures per 1024 simulations
+than restart CEM (30 paired seeds, two-sided Wilcoxon, p < 0.05, expected ratio 2 to 5). Secondary, Holm over 2: distinct failures; ground-truth mode coverage.
+
+**Result** (`results/failmap/failmap.json`). H1 met.
+
+| arm | total failures | median per seed | ratio to restart CEM (95 %) | p |
+|---|---|---|---|---|
+| random | 116 | 4 | | |
+| restart CEM | 284 | 6 | 1 | |
+| cluster-guided | 6522 | 205 | 22.9 (16.3 to 34.4) | 3.8e-6 |
+
+Distinct failures (radius 0.15): median 39 against 6 (Holm p 1.7e-5). Mode coverage: 0.17 against 0.07 (Holm p 0.26, not significant). The uniform map found 1008 failures in 262,144 scenarios, 0.38 % (0.36 to 0.41 %); the failure rate rises with speed (1.76 % in the top fifth of the range, 0 below 60 %), time gap and cut-in speed difference.
+The ratio is far above the predicted 2 to 5 because the failure region is one broad blob (k = 1): sampling around known failures mostly lands in it.
+**Limits.** The map has a single mode, so coverage cannot test mode spreading and yield measures exploitation only. Two of 30 seeds found 0 and 2 failures (the first 256 uniform draws found none or one), so the search needs a lucky start. One AV and one scenario family.
+**Next.** A map of a second AV stack (envelope on, or the 1.0 s latency) where modes are more than one; use the map to compare searches by volume estimate (importance weights) rather than yield; seed the search from the map's modes on the city level.
 
 ---
 
