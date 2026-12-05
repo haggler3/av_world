@@ -499,6 +499,15 @@
     </div>
 
     <div class="result">
+      <figure><img width="640" height="340" src="img/latbudget.gif" alt="Animation: the same braking scenario for three sensor stacks; the one with a 1.0 second old view and no reflex makes contact, the other two keep a gap" loading="lazy"></figure>
+      <div class="text">
+        <div><h3>How old may the AV's view be?</h3>
+          <p>On one shared set of 131,072 lane scenarios, the failure rate is 0.007&nbsp;% at a 0.5&nbsp;s delay, 11.0&nbsp;% at 2&nbsp;s, and 0.42&nbsp;% at 2&nbsp;s with a 10&nbsp;m reflex. The pre-registered guess that failures start at the reference's 0.75&nbsp;s reaction time failed: they start at a 0.6&nbsp;s view (the simulator rounds delay to 0.2&nbsp;s steps).
+            <a href="https://github.com/haggler3/av_world/blob/main/docs/DAILY.md">the tests and numbers</a> &middot; <a href="img/latbudget.png">figure</a>.</p></div>
+      </div>
+    </div>
+
+    <div class="result">
       <figure><img width="640" height="240" src="img/failmap.gif" alt="Animation: 1024 simulations of random sampling, restart CEM and cluster-guided search in the plane of speed and leader braking; failures are orange and pile up in the top-right corner for the guided search" loading="lazy"></figure>
       <div class="text">
         <div><h3>A failure map, and a search that follows it</h3>
