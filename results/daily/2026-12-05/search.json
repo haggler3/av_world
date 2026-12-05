@@ -1,0 +1,69 @@
+{
+ "date": "2026-12-05",
+ "candidates": [
+  {
+   "idea": "stack latency budget (delay x reflex grid, onset vs reference reaction)",
+   "prior": 0.6,
+   "probe": "probe: 5 cells run, rates 0 / 0.003 / 0.027 / 0.11 for delay 0 .. 2 s: kept"
+  },
+  {
+   "idea": "failmap of the envelope stack",
+   "prior": 0.4,
+   "probe": "no envelope hook in falsify.simulate: dropped"
+  },
+  {
+   "idea": "speed regression test in tests/",
+   "prior": 0.5,
+   "probe": "machine-dependent timing, flaky in CI: dropped (needs stored baseline per machine)"
+  },
+  {
+   "idea": "failure map of second stack: modes k",
+   "prior": 0.5,
+   "probe": "probe: k=1 for all stacks tried: merged into idea 1"
+  },
+  {
+   "idea": "learned-policy falsification",
+   "prior": 0.3,
+   "probe": "needs training/GPU: dropped"
+  },
+  {
+   "idea": "pedestrian-crossing yield sweep",
+   "prior": 0.4,
+   "probe": "> 12 min: dropped"
+  },
+  {
+   "idea": "friction cliff more copies",
+   "prior": 0.4,
+   "probe": "duplicate of docs: dropped"
+  },
+  {
+   "idea": "city-level scenario search",
+   "prior": 0.3,
+   "probe": "no hook: dropped"
+  },
+  {
+   "idea": "paired nesting of failure sets (reflex subset of no-reflex)",
+   "prior": 0.7,
+   "probe": "probe: shared theta available: kept as secondary S1/S2 of idea 1"
+  },
+  {
+   "idea": "seeds on AVBench rows",
+   "prior": 0.5,
+   "probe": "45 min: dropped"
+  },
+  {
+   "idea": "README cleanup / results index",
+   "prior": 0.5,
+   "probe": "cheap: done in cleanup step"
+  },
+  {
+   "idea": "wild card: delay quantisation audit",
+   "prior": 0.6,
+   "probe": "probe: Latency rounds delay to 0.2 s steps: reported as a finding of idea 1"
+  }
+ ],
+ "kept": [
+  "stack latency budget"
+ ],
+ "note": "three PUCT rounds on paper; Q ranking put idea 1 first each round, N=3 probes spent on it and its children"
+}

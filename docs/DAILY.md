@@ -24,6 +24,8 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 
 ## What to try next (running list)
 
+00. **Latency budget at a finer step** (2026-12-05): H1 failed because delay rounds to 0.2 s steps; rerun the grid with the falsifier at DT 0.05 s; add the envelope as a stack; the nested-failure result (10 m reflex failures are a subset of no-reflex failures) invites a reflex-range dose curve.
+
 0. **Failure map of a second AV stack** (2026-12-04): run `avlab.failmap` with the envelope or a 1.0 s latency model; look for k > 1; compare searches by importance-weighted volume, not yield.
 
 1. **Check which random stream the L4 leaderboard used** (carried over). Re-score the rule-based AV on CPU with `unsafe_rbg` and compare with the stored GPU row.
@@ -104,6 +106,40 @@ Changes that add a capability. Several earlier ideas were dropped because one of
     with the envelope; replace the reaction-time reference by the fuzzy safety model of R157 and check the label agreement.
 
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
+
+---
+
+## 2026-12-05 - Latency budget of the lane falsifier (`avlab.latbudget`)
+
+**What changed.** New `avlab/latbudget.py` (failure rate of the lane falsifier over perception delay x reflex range on one shared set of N = 131,072 scenarios, a bootstrap onset delay, exact tests), `avlab/latbudget_plot.py`, `tests/test_latbudget.py` (3 tests), `docs/img/latbudget.png`, `docs/img/latbudget.gif`, `results/latbudget/latbudget.json`, `results/daily/2026-12-05/`. `xnet/` is untouched.
+**Why.** A failure map of one stack says little about how failures depend on the stack. Pairing every stack on the same scenarios turns the map into a budget: how old may the view be (cf. latency-aware planning, [arXiv 2004.06801](https://arxiv.org/abs/2004.06801) for failure ranking on shared scenarios).
+
+**How it works.**
+```
+theta_1..N ~ U[0,1]^7 (one draw, shared by every cell)
+for range in {0,5,10} m, delay in {0.5 ... 2.0} s:  fail[range, delay, i] = AV hits an avoidable hazard in scenario i
+onset(range) = delay where the rate crosses 0.1 % (linear between grid points); 95 % interval from 400 resamples of the scenarios
+```
+**Experiment** (`results/daily/2026-12-05/predictions.md`, written before the run). H1: with no reflex the onset delay's 95 % interval lies in [0.60, 0.90] s (the reference reaction time is 0.75 s). Secondary, Holm over 2: the 10 m reflex's failures are a subset of the no-reflex failures (share > 0.9); range 10 m fails less than range 5 m.
+**Result.**
+
+| delay [s] | no reflex | 5 m reflex | 10 m reflex |
+|---|---|---|---|
+| 0.5 | 0.007 % | 0.005 % | 0.001 % |
+| 0.6 | 0.170 % | 0.122 % | 0.007 % |
+| 0.7 | 0.170 % | 0.122 % | 0.007 % |
+| 0.75 | 0.900 % | 0.475 % | 0.027 % |
+| 0.8 | 0.900 % | 0.475 % | 0.027 % |
+| 0.9 | 0.900 % | 0.475 % | 0.027 % |
+| 1.0 | 2.484 % | 1.090 % | 0.074 % |
+| 1.25 | 4.549 % | 1.868 % | 0.127 % |
+| 1.5 | 8.028 % | 3.049 % | 0.256 % |
+| 2.0 | 10.997 % | 3.666 % | 0.425 % |
+
+H1 failed: the no-reflex onset is 0.56 s (95 % 0.55 to 0.57), below the bar. The simulator rounds the delay to whole 0.2 s steps, so cells at 0.6 and 0.7 s are the same stack (3 steps), as are 0.75, 0.8 and 0.9 s (4 steps); the onset is where the 0.1 % line cuts the 2-step to 3-step jump, so the interpolated value is a property of the grid, and failures first appear at a 0.6 s view, before the reference's 0.75 s reaction. Secondary, both rejected after Holm: 557 of 557 scenarios that fail with the 10 m reflex at 2.0 s also fail without it (p 3e-26); 4248 scenarios fail with 5 m but not 10 m, and 0 the other way.
+**Limits.** One scenario family (a leader brakes, a car cuts in); the reference is not delayed; onset depends on the 0.1 % level.
+**Next.** Rerun with a finer step (needs a `DT` change in the falsifier) to see whether the onset moves to 0.75 s; add the envelope as a stack.
+GIF: `docs/img/latbudget.gif`. Figure: `docs/img/latbudget.png`.
 
 ---
 
