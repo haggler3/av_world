@@ -499,6 +499,15 @@
     </div>
 
     <div class="result">
+      <figure><img width="640" height="360" src="img/latfine.gif" alt="Animation: gap to the car in front for one scenario run at a 0.2 second and a 0.05 second control step with the same 0.6 second perception delay; the coarse step makes contact by 18 centimetres" loading="lazy"></figure>
+      <div class="text">
+        <div><h3>Is the delay onset a grid effect?</h3>
+          <p>Partly. The no-reflex onset delay is 0.56&nbsp;s at a 0.2&nbsp;s control step, 0.53&nbsp;s at 0.1&nbsp;s and 0.51&nbsp;s at 0.05&nbsp;s (65,536 shared scenarios; the 0.2 and 0.05 intervals do not overlap), still below the 0.75&nbsp;s reference reaction. At a 1.5&nbsp;s delay the failure rate falls from 8.0&nbsp;% with no reflex to 0.26&nbsp;% at 10&nbsp;m. The GIF shows a marginal case.
+            <a href="https://github.com/haggler3/av_world/blob/main/docs/DAILY.md">the tests and numbers</a> &middot; <a href="img/latfine.png">figure</a>.</p></div>
+      </div>
+    </div>
+
+    <div class="result">
       <figure><img width="640" height="340" src="img/latbudget.gif" alt="Animation: the same braking scenario for three sensor stacks; the one with a 1.0 second old view and no reflex makes contact, the other two keep a gap" loading="lazy"></figure>
       <div class="text">
         <div><h3>How old may the AV's view be?</h3>

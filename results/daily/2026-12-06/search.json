@@ -1,0 +1,168 @@
+{
+ "date": "2026-12-06",
+ "c": 1.2,
+ "candidates": [
+  {
+   "idea": "fine-step latency budget (DT 0.2/0.1/0.05) - fixes 12-05 H1 grid artefact",
+   "artefact": "table+fig+GIF",
+   "minutes": 3,
+   "prior": 0.7,
+   "P": 0.113,
+   "Q0": 1.212,
+   "N": 2,
+   "probe": "quick run: onset 0.58 s (dt 0.2) vs 0.52 s (dt 0.05) at N=8192; 9 s of compute; prior-art search found no study that sweeps step size at fixed latency",
+   "Q_final": 1.394
+  },
+  {
+   "idea": "reflex-range dose curve + nested failures at several ranges",
+   "artefact": "fig",
+   "minutes": 3,
+   "prior": 0.7,
+   "P": 0.113,
+   "Q0": 1.212,
+   "N": 1,
+   "probe": "quick run: rate 8.35/4.05/1.12 % at range 0/4/8 m (delay 1.5 s) - monotone; hook exists (Reflex.range_m, nested())",
+   "Q_final": 1.333
+  },
+  {
+   "idea": "envelope as a third stack in the lane falsifier",
+   "artefact": "table",
+   "minutes": 10,
+   "prior": 0.5,
+   "P": 0.081,
+   "Q0": 0.474,
+   "N": 0,
+   "probe": "grep: falsify.simulate has no envelope hook; adding one is new xnet-like code - dropped on cost",
+   "Q_final": 0.237
+  },
+  {
+   "idea": "failure map of a second stack (failmap with latency 1.0 s)",
+   "artefact": "fig",
+   "minutes": 12,
+   "prior": 0.5,
+   "P": 0.081,
+   "Q0": 0.433,
+   "N": 0,
+   "probe": "needs the failmap pipeline plus new model; ~12 min, overlap with idea 0-1 data; not probed"
+  },
+  {
+   "idea": "seeded AVBench leaderboard with intervals",
+   "artefact": "table",
+   "minutes": 45,
+   "prior": 0.5,
+   "P": 0.081,
+   "Q0": 0.224,
+   "N": 0,
+   "probe": "not probed: dropped on paper (duplicates a doc, needs >12 min, or lower Q+U)"
+  },
+  {
+   "idea": "speed limit x AV share sweep",
+   "artefact": "fig",
+   "minutes": 40,
+   "prior": 0.4,
+   "P": 0.065,
+   "Q0": 0.19,
+   "N": 0,
+   "probe": "not probed: dropped on paper (duplicates a doc, needs >12 min, or lower Q+U)"
+  },
+  {
+   "idea": "twin divergence junction-box census",
+   "artefact": "table",
+   "minutes": 20,
+   "prior": 0.4,
+   "P": 0.065,
+   "Q0": 0.268,
+   "N": 0,
+   "probe": "not probed: dropped on paper (duplicates a doc, needs >12 min, or lower Q+U)"
+  },
+  {
+   "idea": "friction cliff more copies at 0.7/0.6",
+   "artefact": "table",
+   "minutes": 25,
+   "prior": 0.4,
+   "P": 0.065,
+   "Q0": 0.24,
+   "N": 0,
+   "probe": "not probed: dropped on paper (duplicates a doc, needs >12 min, or lower Q+U)"
+  },
+  {
+   "idea": "GPU/CPU stream recheck of L4 leaderboard",
+   "artefact": "table",
+   "minutes": 15,
+   "prior": 0.3,
+   "P": 0.048,
+   "Q0": 0.232,
+   "N": 0,
+   "probe": "not probed: dropped on paper (duplicates a doc, needs >12 min, or lower Q+U)"
+  },
+  {
+   "idea": "pedestrian-yield sweep at crossings",
+   "artefact": "fig",
+   "minutes": 20,
+   "prior": 0.3,
+   "P": 0.048,
+   "Q0": 0.201,
+   "N": 0,
+   "probe": "not probed: dropped on paper (duplicates a doc, needs >12 min, or lower Q+U)"
+  },
+  {
+   "idea": "fatal-exponent weighting of crash severity (Nilsson)",
+   "artefact": "table",
+   "minutes": 10,
+   "prior": 0.4,
+   "P": 0.065,
+   "Q0": 0.379,
+   "N": 0,
+   "probe": "not probed: dropped on paper (duplicates a doc, needs >12 min, or lower Q+U)"
+  },
+  {
+   "idea": "sight-limit on human drivers",
+   "artefact": "tool",
+   "minutes": 30,
+   "prior": 0.2,
+   "P": 0.032,
+   "Q0": 0.11,
+   "N": 0,
+   "probe": "not probed: dropped on paper (duplicates a doc, needs >12 min, or lower Q+U)"
+  },
+  {
+   "idea": "README/EASY one-call latency budget helper",
+   "artefact": "doc",
+   "minutes": 5,
+   "prior": 0.5,
+   "P": 0.081,
+   "Q0": 0.671,
+   "N": 0,
+   "probe": "not probed: dropped on paper (duplicates a doc, needs >12 min, or lower Q+U)"
+  },
+  {
+   "idea": "wild card: conformal bound on failure rate from the shared grid",
+   "artefact": "fig",
+   "minutes": 5,
+   "prior": 0.4,
+   "P": 0.065,
+   "Q0": 0.537,
+   "N": 0,
+   "probe": "not probed: dropped on paper (duplicates a doc, needs >12 min, or lower Q+U)"
+  }
+ ],
+ "rounds": [
+  {
+   "round": 1,
+   "picked": "fine-step latency budget (DT 0.2/0.1/0.05) - fixes 12-05 H1 grid artefact"
+  },
+  {
+   "round": 2,
+   "picked": "reflex-range dose curve + nested failures at several ranges"
+  },
+  {
+   "round": 3,
+   "picked": "fine-step latency budget (DT 0.2/0.1/0.05) - fixes 12-05 H1 grid artefact"
+  }
+ ],
+ "kept": [
+  "fine-step latency budget (DT 0.2/0.1/0.05) - fixes 12-05 H1 grid artefact",
+  "reflex-range dose curve + nested failures at several ranges"
+ ],
+ "note": "Idea 1 is the child of idea 0 (shares the grid code and scenarios). Rounds were run on paper with 3 probes; the remaining candidates were dropped on cost, overlap with an existing doc, or lack of a probe."
+}

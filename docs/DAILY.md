@@ -19,10 +19,12 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
 6. **Seeds on every AVBench row**: the leaderboard with 95 % intervals from several random streams.
 7. **A scenario generator** (failure map and cluster-guided search done 2026-12-04, `avlab.failmap`; restarts done 2026-12-02, 2.4x random; lane-level part done 2026-11-30: `avlab.falsify`, a 7-parameter lane scenario, an avoidability
-   reference driver and a cross-entropy search; plain CEM did not beat random sampling per run). Still open: a search that
+   reference driver and a cross-entropy search; plain CEM did not beat random sampling per run). Finer-step budget done 2026-12-06 (`avlab.latfine`). Still open: a search that
    does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
 
 ## What to try next (running list)
+
+000. **Onset vs step, extrapolated** (2026-12-06): onset 0.559, 0.531, 0.513 s at 0.2, 0.1, 0.05 s. Run 0.025 s and fit the limit; give the reference driver the same delay; add the envelope as a stack; test why 10 to 12 m reflex pairs have too few failures (use N = 1e6 for the tail).
 
 00. **Latency budget at a finer step** (2026-12-05): H1 failed because delay rounds to 0.2 s steps; rerun the grid with the falsifier at DT 0.05 s; add the envelope as a stack; the nested-failure result (10 m reflex failures are a subset of no-reflex failures) invites a reflex-range dose curve.
 
@@ -106,6 +108,36 @@ Changes that add a capability. Several earlier ideas were dropped because one of
     with the envelope; replace the reaction-time reference by the fuzzy safety model of R157 and check the label agreement.
 
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
+
+---
+
+## 2026-12-06 - Latency budget at a finer control step, and the reflex dose curve (`avlab.latfine`)
+
+**What changed.** New `avlab/latfine.py` (a `step(dt)` context manager that sets the DT constants of the lane falsifier for the length of a block, a shared-scenario grid, exact nesting tests), `avlab/latfine_plot.py`, `tests/test_latfine.py` (4 tests), `docs/img/latfine.png`, `docs/img/latfine.gif`, `results/latfine/latfine.json`, `results/daily/2026-12-06/` (search and predictions). `xnet/` and the default 0.2 s behaviour of `avlab.falsify` are untouched.
+**Why.** Yesterday's onset (0.56 s) was blamed on the 0.2 s step rounding the delay. This tests that directly. Prior art: a search found no study that sweeps the simulation step at fixed latency; closed-loop AV sims convert a latency into a whole number of frames (n = int(t/dt) - 1 in one CARLA framework), which is the same rounding.
+
+**How it works.**
+```
+with step(dt):                      # F.DT, latency.DT, tracker.DT := dt (restored after)
+    for delay, range in grid:       # one shared draw of N = 65,536 scenarios in [0,1]^7
+        fail[delay, range, i] = AV hits a hazard the reference driver avoids     (avlab.falsify.simulate)
+onset(dt) = delay where the no-reflex rate crosses 0.1 %, bootstrap 95 % over scenarios (avlab.latbudget)
+dose: delay 1.5 s, range 0..16 m by 2, at dt 0.2 and 0.05; nesting: share of larger-range failures that are not failures at the smaller range
+```
+**Experiment** (`results/daily/2026-12-06/predictions.md`, written before the run; a quick probe at N = 8192 had been seen).
+H1: onset(0.2) > onset(0.1) > onset(0.05) with non-overlapping 95 % intervals for 0.2 and 0.05. H2: rate falls monotonically with range and is under 0.1 % at <= 12 m at both steps. H3 (Holm over 8 pairs): for every consecutive range pair, under 10 % of the larger-range failures are new.
+**Result.**
+
+| control step | onset delay (no reflex) | 95 % |
+|---|---|---|
+| 0.2 s | 0.559 s | 0.548 to 0.570 |
+| 0.1 s | 0.531 s | 0.516 to 0.546 |
+| 0.05 s | 0.513 s | 0.496 to 0.527 |
+
+H1 supported: the ordering holds and the 0.2 s and 0.05 s intervals do not overlap. The step moves the onset by 0.05 s, so part of yesterday's number was the grid; the onset is still well below the 0.75 s reference reaction at every step, so the 0.60-0.90 s bar fails for a real reason as well. The curve is not step-invariant elsewhere: at 0.6 s the rate is 0.168 % (0.2 s step) versus 0.229 % (0.05 s) and at 0.75 s 0.882 % versus 0.731 %, so the step changes the answer in either direction at a fixed delay. H2 supported: at a 1.5 s delay the rate falls 8.02, 6.16, 3.85, 2.25, 1.00, 0.26, 0.012, 0, 0 % for 0, 2, ..., 16 m (0.2 s step), the 0.05 s curve is within 0.26 points everywhere, and both cross 0.1 % between 10 m and 12 m (first grid range under it: 12 m). H3 not supported as pre-registered: 5 of 8 pairs reject (the new-failure share is 2.2 % for 0 to 2 m, 0.3 % for 2 to 4 m, 0.1 % to 0.2 % for the next two, 0 % for 8 to 10 m), but the 10 to 12 m pair has 8 failures and the last two pairs have 0, so they cannot be tested. The reflex is not a strict subset-maker: 90 scenarios fail at 2 m that did not fail at 0 m.
+**Limits.** One scenario family; the reference is not delayed; N = 65,536 gives the 0.1 % level only about 65 events; the GIF shows a marginal case (min gap -0.18 m at 0.2 s versus +0.04 m at 0.05 s), not a typical one.
+**Next.** Extrapolate the onset in dt (0.513 at 0.05 s, the differences shrink: 0.028 then 0.018); give the reference a delay so the comparison is like for like; add the envelope as a stack.
+GIF: `docs/img/latfine.gif`. Figure: `docs/img/latfine.png`.
 
 ---
 
