@@ -24,6 +24,8 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 
 ## What to try next (running list)
 
+0000. **Shield on the delayed view** (2026-12-07): `shield="cbf"` reads the truth and removes 14,600 of 14,602 failures at 2 s. Feed it the delayed view; inspect the 5 residual failures; reference driver with delay; extend to the city sim with human sight limits.
+
 000. **Onset vs step, extrapolated** (2026-12-06): onset 0.559, 0.531, 0.513 s at 0.2, 0.1, 0.05 s. Run 0.025 s and fit the limit; give the reference driver the same delay; add the envelope as a stack; test why 10 to 12 m reflex pairs have too few failures (use N = 1e6 for the tail).
 
 00. **Latency budget at a finer step** (2026-12-05): H1 failed because delay rounds to 0.2 s steps; rerun the grid with the falsifier at DT 0.05 s; add the envelope as a stack; the nested-failure result (10 m reflex failures are a subset of no-reflex failures) invites a reflex-range dose curve.
@@ -108,6 +110,39 @@ Changes that add a capability. Several earlier ideas were dropped because one of
     with the envelope; replace the reaction-time reference by the fuzzy safety model of R157 and check the label agreement.
 
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
+
+---
+
+## 2026-12-07 - A barrier shield layer in the lane falsifier (`avlab.shieldstack`)
+
+**What changed.** `avlab.falsify.simulate` and `_sim` take an optional `shield="cbf"` (default None, results unchanged). The shield caps the AV's acceleration with `xnet.sim.cbf_bound` read on the true gap and leader speed, whatever the perception stack shows the policy. `simulate` also returns the distance travelled (`dist`). New `avlab/shieldstack.py` (paired grid, exact McNemar test, exact bounds), `avlab/shieldstack_plot.py`, `tests/test_shieldstack.py` (3 tests, one pins the shield-off counts recorded before the change), `docs/img/shieldstack.png`, `docs/img/shieldstack.gif`, `results/shieldstack/shieldstack.json`, `results/daily/2026-12-07/` (search, predictions). `xnet/` is untouched.
+**Why.** The city simulator's AVs run behind an envelope, but the lane falsifier tested only the perception stack alone. Prior art: control barrier function filters recover delay-free safety when the delay is modelled or the filter is conservative ([Integral CBFs with input delay, arXiv 2603.24566](https://arxiv.org/pdf/2603.24566); [Connected cruise control with CBFs, arXiv 2309.00074](https://arxiv.org/pdf/2309.00074)). A search found no study that puts perception latency inside the filter's inputs; here the filter reads the truth, so it is an upper bound on what a barrier can do.
+
+**How it works.**
+```
+a_policy = idm(perceive(truth, delay, reflex))            # unchanged
+if shield == "cbf":
+    a = min(a_policy, cbf_bound(true gap, v, true leader speed, leader accel = 0))   # h = g - d0 - tau v - (v^2 - vl^2)/2b
+grid: the same N = 131,072 scenarios in every cell (delay 1, 2, 3 s x reflex 0, 10 m x shield off, on)
+test: exact McNemar on the paired failure flags; exact bounds on counts; distance ratio by bootstrap over scenarios
+```
+**Experiment** (`results/daily/2026-12-07/predictions.md`, written after an 8192-scenario probe that showed 0 shielded failures).
+H1: at 2.0 s delay and no reflex the shielded rate is below 0.1 % and below the unshielded rate (McNemar p < 0.05). H2: the shield adds no failures in any of 6 cells. H3 (speed cost): distance ratio shielded / unshielded, among scenarios where the unshielded AV does not fail, has a 95 % interval inside 0.95 to 1.00. Power: about 14,000 unshielded failures expected at 2.0 s, so power is near 1.
+**Result.**
+
+| delay, reflex | no shield | barrier shield | shield-only failures | distance ratio (95 %) |
+|---|---|---|---|---|
+| 1.0 s, 0 m | 3,339 (2.55 %) | 0 | 0 | 1.015 (1.014 to 1.015) |
+| 2.0 s, 0 m | 14,602 (11.14 %) | 2 (0.0015 %, 95 % 0.0002 to 0.0055 %) | 0 | 1.007 (1.007 to 1.008) |
+| 3.0 s, 0 m | 33,618 (25.65 %) | 3 | 0 | 0.992 (0.992 to 0.993) |
+| 1.0 s, 10 m | 96 | 0 | 0 | 1.002 |
+| 2.0 s, 10 m | 529 | 0 | 0 | 0.994 |
+| 3.0 s, 10 m | 854 | 0 | 0 | 0.988 |
+
+H1 met (McNemar p below 1e-300 in the 2.0 s cell; the shielded rate is 0.0015 %). H2 met: no shield-only failure in 6 of 6 cells. H3 not met as written: ratios are 0.988 to 1.015 and exceed 1 in three cells, so the speed cost is at most 1.2 % and in some cells the shield is faster. I did not test why; the likely reason is that the comparison set still contains unavoidable crashes that the shield turns into stops that continue. The experiment is successful on H1.
+**Limits.** The shield reads the truth, so this is the best case for a barrier; a shield fed the delayed view is the open question. One lane family, one reference driver, no delay on the reference. The five shielded failures (2 at 2 s, 3 at 3 s) were not inspected.
+**Next.** Feed the shield the delayed (and predicted) view and find the delay where it stops being enough; inspect the 5 shielded failures; give the reference driver the same delay.
+GIF: `docs/img/shieldstack.gif`. Figure: `docs/img/shieldstack.png`.
 
 ---
 
