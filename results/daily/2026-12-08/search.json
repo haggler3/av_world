@@ -1,0 +1,164 @@
+{
+ "date": "2026-12-08",
+ "rule": "Q=U R p/sqrt(b+e); pick argmax Q+1.2 p~ sqrt(N)/(1+n), 3 rounds",
+ "rounds": [
+  "1: fog (highest Q+bonus) -> grep hook",
+  "2: fog -> 3-gap speed check failed, rewrote as one where -> passed",
+  "3: speed benchmark -> timings too noisy for an absolute bar (dropped); fog probe -> clear dose effect"
+ ],
+ "kept": "fog: sight limit for human drivers (Behaviour.sight, default off)",
+ "dropped": {
+  "speed benchmark": "timing noise of ~10 % between identical runs",
+  "AVBench seeds": "b+e > 40 min",
+  "crash partner": "needs xnet diag change, lower p",
+  "others": "lower Q; slow-in-fog and rain depend on today's field"
+ },
+ "candidates": [
+  {
+   "name": "fog: sight limit for human drivers (Behaviour.sight, default off)",
+   "files": "xnet/sim.py, avlab/fog.py",
+   "build_min": 20,
+   "exp_min": 10,
+   "prior": 0.7,
+   "U": 5,
+   "R": 5,
+   "Q": 3.195048252113469,
+   "checks": [
+    "grep: human IDM gap g_eff at xnet/sim.py:456, one place to hide far objects",
+    "speed check 3-gap version: ratio 1.087 (fails 1.05); 1-where version (monotone, equivalent): 1.023, metrics identical",
+    "probe 4 copies/level: 1, 1, 8, 215, 1076 crashes at clear, 80, 40, 20, 10 m"
+   ],
+   "n": 3,
+   "ucb_final": 3.308437594016237
+  },
+  {
+   "name": "rain: friction x sight jointly (needs fog first)",
+   "files": "avlab",
+   "build_min": 10,
+   "exp_min": 15,
+   "prior": 0.5,
+   "U": 3,
+   "R": 4,
+   "Q": 1.2,
+   "checks": [
+    "blocked on today's fog field"
+   ],
+   "n": 1,
+   "ucb_final": 1.3619847741468116
+  },
+  {
+   "name": "drivers who slow in fog (assured clear distance cap on desired speed)",
+   "files": "xnet/sim.py",
+   "build_min": 15,
+   "exp_min": 10,
+   "prior": 0.5,
+   "U": 3,
+   "R": 4,
+   "Q": 1.2,
+   "checks": [
+    "kept for tomorrow: needs the sight field first"
+   ],
+   "n": 1,
+   "ucb_final": 1.3619847741468116
+  },
+  {
+   "name": "seeds with intervals on every AVBench row (backlog 6)",
+   "files": "avlab/twins.py",
+   "build_min": 10,
+   "exp_min": 45,
+   "prior": 0.6,
+   "U": 4,
+   "R": 3,
+   "Q": 0.9708478019470685,
+   "checks": [],
+   "n": 0,
+   "ucb_final": 1.3596112598994166
+  },
+  {
+   "name": "envelope as a stack in the lane falsifier",
+   "files": "avlab/falsify.py",
+   "build_min": 20,
+   "exp_min": 10,
+   "prior": 0.5,
+   "U": 3,
+   "R": 3,
+   "Q": 0.8215838362577491,
+   "checks": [],
+   "n": 0,
+   "ucb_final": 1.1455533845513723
+  },
+  {
+   "name": "other party of each crash in avlab.crashlog (backlog 1)",
+   "files": "avlab/crashlog.py",
+   "build_min": 25,
+   "exp_min": 10,
+   "prior": 0.4,
+   "U": 4,
+   "R": 3,
+   "Q": 0.811348084539376,
+   "checks": [
+    "grep: diag has no partner index; needs an xnet diag field"
+   ],
+   "n": 1,
+   "ucb_final": 0.9409359038568254
+  },
+  {
+   "name": "delayed reference driver in the lane falsifier (like-for-like latency)",
+   "files": "avlab/falsify.py",
+   "build_min": 15,
+   "exp_min": 10,
+   "prior": 0.6,
+   "U": 2,
+   "R": 3,
+   "Q": 0.72,
+   "checks": [],
+   "n": 0,
+   "ucb_final": 1.108763457952348
+  },
+  {
+   "name": "speed benchmark test that fails when 200 steps of 16 copies get >5 % slower (backlog 5)",
+   "files": "tests/test_speed.py",
+   "build_min": 10,
+   "exp_min": 5,
+   "prior": 0.4,
+   "U": 3,
+   "R": 2,
+   "Q": 0.6196773353931868,
+   "checks": [
+    "interleaved timings today vary 2.24-2.64 s for the same code: a stored absolute bar would be flaky"
+   ],
+   "n": 1,
+   "ucb_final": 0.7492651547106361
+  },
+  {
+   "name": "fog for signals only (red lights hidden beyond sight)",
+   "files": "xnet/sim.py",
+   "build_min": 25,
+   "exp_min": 10,
+   "prior": 0.4,
+   "U": 3,
+   "R": 3,
+   "Q": 0.608511063404532,
+   "checks": [],
+   "n": 0,
+   "ucb_final": 0.8676867020394307
+  },
+  {
+   "name": "city-level behaviour parameters in the scenario generator",
+   "files": "avlab/falsify.py",
+   "build_min": 30,
+   "exp_min": 15,
+   "prior": 0.3,
+   "U": 4,
+   "R": 3,
+   "Q": 0.5366563145999494,
+   "checks": [],
+   "n": 0,
+   "ucb_final": 0.7310380435761235
+  }
+ ],
+ "sources": [
+  "Broughton, Switzer, Scott 2007, Car following decisions under three visibility conditions and two speeds tested with a driving simulator, Accid. Anal. Prev. 39(1)",
+  "Abdel-Aty et al., fog crashes are mostly rear-end and head-on (cited in Sustainability 2021)"
+ ]
+}

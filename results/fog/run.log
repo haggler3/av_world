@@ -1,0 +1,8 @@
+sight     0 m  copies 48  crashes    20  veh-h  3722.0  rate/1000h      5.4  speed 15.9 km/h  
+sight   120 m  copies 16  crashes     6  veh-h  1241.7  rate/1000h      4.8  speed 15.8 km/h  RR 0.90 (0.30-2.32) p 1
+sight    80 m  copies 16  crashes     8  veh-h  1250.9  rate/1000h      6.4  speed 15.8 km/h  RR 1.19 (0.45-2.82) p 0.67
+sight    60 m  copies 16  crashes    10  veh-h  1238.1  rate/1000h      8.1  speed 15.8 km/h  RR 1.50 (0.63-3.36) p 0.29
+sight    40 m  copies 48  crashes    66  veh-h  3730.1  rate/1000h     17.7  speed 15.7 km/h  RR 3.29 (1.97-5.73) p 6.7e-07
+sight    30 m  copies 16  crashes    58  veh-h  1246.2  rate/1000h     46.5  speed 15.2 km/h  RR 8.66 (5.13-15.20) p 1e-19
+sight    25 m  copies 16  crashes   229  veh-h  1264.5  rate/1000h    181.1  speed 14.7 km/h  RR 33.70 (21.32-56.22) p 1.6e-110
+sight    20 m  copies 16  crashes   956  veh-h  1289.6  rate/1000h    741.3  speed 12.2 km/h  RR 137.95 (88.82-226.88) p 0

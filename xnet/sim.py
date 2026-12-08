@@ -86,6 +86,9 @@ class Behaviour(NamedTuple):
     adv_brk: float = 1.0
     adv_cut: float = 1.0
     adv_budget: float = 1.0
+    # limited sight for human drivers (fog, night, heavy rain; 0 = off) [m]: a leader, stop line, crosswalk or parked van
+    # farther ahead than this is invisible to a human driver, who drives as if the road were clear. AVs are unaffected.
+    sight: float = 0.0
 
 
 class Reward(NamedTuple):
@@ -461,6 +464,10 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     v0 = jnp.minimum(vlim * st.v0f, jnp.where(on_link, cap_next + slow_in * jnp.maximum(dist, 0.0), 99.0))
     v0 = jnp.where(in_box, jnp.minimum(net["mov_cap"][mbox], vlim * st.v0f), v0)
     v0 = jnp.where(bike, jnp.minimum(v0, 5.5), v0)  # cyclists ride at ~20 km/h
+    # human drivers with limited sight (beh.sight > 0) do not see what lies farther than beh.sight
+    # (hiding is monotone, so hiding the nearest of leader / stop target / parked van equals hiding each; vl_eff only
+    # matters when something is seen, and then it is unchanged)
+    g_eff = jnp.where((beh.sight > 0.0) & ~st.av & (g_eff > beh.sight), big, g_eff)
     # what AVs perceive: gaps with multiplicative sensor noise
     nz = 1.0 + beh.perception_noise * jnp.clip(jax.random.normal(k_n, (N,)), -3.0, 3.0)
 

@@ -13,7 +13,8 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 2. ~~**Friction that varies by street**~~ (done 2026-11-18: `xnet.sim.patch_links` + `Behaviour.patch_friction`; patchy ice at mean 0.7 gave 3.3x the crashes of uniform 0.7).
 3. **Visibility (rain, night)**: a per-copy sight distance that limits what drivers and AVs observe. AV half done 2026-11-23
    (`avlab.visibility`, the AV's leader is hidden beyond sight, optional phantom obstacle at the sight edge; no `xnet/` change).
-   Still open: human drivers (needs a default-off `xnet/` change), and sight limits on signals, stop lines and pedestrians.
+   Human half done 2026-12-08 (`Behaviour.sight`, default off: leader, stop line / signal, crosswalk and parked van hidden
+   beyond sight). Still open: drivers who slow down in fog, sight at junction gap acceptance (cross traffic), fog per street.
 4. ~~**AV sensor noise**~~ (done 2026-11-20, second run: `avlab.sensornoise`, range / speed error and missed detections on the leader,
    per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
@@ -23,6 +24,11 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
 
 ## What to try next (running list)
+
+0000. **Fog** (2026-12-08): drivers keep their speed in fog, which real drivers do only in part (Broughton et al. 2007). Add a
+   default-off speed adaptation (desired speed capped at a share of the speed that stops within sight) and measure how much of
+   the 40 m crash excess it removes; find why the excess at 40 m is pedestrian strikes (crosswalk seen late? crash log);
+   a half-AV city in fog (the AVs see through it); fog banks per street with `xnet.sim.patch_links`; sight for cross traffic.
 
 000. **Onset vs step, extrapolated** (2026-12-06): onset 0.559, 0.531, 0.513 s at 0.2, 0.1, 0.05 s. Run 0.025 s and fit the limit; give the reference driver the same delay; add the envelope as a stack; test why 10 to 12 m reflex pairs have too few failures (use N = 1e6 for the tail).
 
@@ -108,6 +114,55 @@ Changes that add a capability. Several earlier ideas were dropped because one of
     with the envelope; replace the reaction-time reference by the fuzzy safety model of R157 and check the label agreement.
 
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
+
+---
+
+## 2026-12-08 - Fog for human drivers: a sight distance in the simulator
+
+**What changed.** New default-off field `Behaviour.sight` in `xnet/sim.py` (one line in the human driver's gap: a target
+farther than `sight` metres is replaced by "nothing ahead"). New `avlab/fog.py` (the dose run, exact conditional Poisson test,
+Holm), `avlab/fog_plot.py`, `tests/test_fog.py` (4 tests), `docs/img/fog.png`, `docs/img/fog.gif`, `results/fog/fog.json`,
+`results/daily/2026-12-08/` (search and predictions).
+**Why.** Visibility was the open half of backlog item 3: only the AV could be blinded. Fog crashes are mostly rear-end and
+head-on (Abdel-Aty et al.), and in simulator studies drivers in fog either keep within sight of the car ahead at short headways
+or fall back out of sight (Broughton, Switzer and Scott 2007, Accid. Anal. Prev. 39).
+**How it works.** Let $g$ be the gap a human driver brakes for: the nearest of the leader, a stop line or red signal, a
+crosswalk in use and a parked van. With sight $s > 0$,
+$$g' = \begin{cases} g & g \le s \\ \infty & g > s \end{cases}$$
+and the driver follows the IDM with $g'$ (free-road acceleration when $g' = \infty$). Hiding is monotone, so hiding the nearest
+target equals hiding each target. Desired speed is unchanged. AVs are not affected. With $s = 0$ the code takes the old value:
+per-copy counters for a fixed seed are identical, and 200 steps of 16 Oakland copies take 1.023x as long (pooled median of
+3 interleaved pairs of 5 runs; a first version that hid each target separately cost 1.087x and was replaced).
+```
+for s in (clear, 120, 80, 60, 40, 30, 25, 20 m): copies(s) = 48 if s in (clear, 40) else 16
+    run all copies in one compiled program (Oakland, all-human calibrated drivers, seed 8, 120 s warm-up, 600 s measured)
+    k(s) = crashes, t(s) = vehicle-hours
+RR(s) = (k(s)/t(s)) / (k(clear)/t(clear)); test: k(s) ~ Binomial(k(s)+k(clear), t(s)/(t(s)+t(clear))) under RR = 1
+```
+**Experiment** (`results/daily/2026-12-08/predictions.md`, written before the run; a 4-copy probe on another seed was seen).
+H1: at 40 m, $\mathrm{RR} > 1$ with two-sided $p < 0.05$; 48 copies per arm give about 13 crashes in the clear arm, power
+about 0.8 at RR = 3. Secondary (Holm over the 6 other levels): significant at 30, 25, 20 m, not at 120, 80 m, a guess of not at
+60 m. Descriptive: speed falls under 5 % at 40 m; rear-end is the most common added type at 40 m.
+**Result.**
+
+| sight | copies | crashes | vehicle-h | per 1000 veh-h | RR vs clear (95 %) | p | Holm |
+|---|---|---|---|---|---|---|---|
+| clear | 48 | 20 | 3722 | 5.4 | | | |
+| 120 m | 16 | 6 | 1242 | 4.8 | 0.90 (0.30 to 2.32) | 1.0 | no |
+| 80 m | 16 | 8 | 1251 | 6.4 | 1.19 (0.45 to 2.82) | 0.67 | no |
+| 60 m | 16 | 10 | 1238 | 8.1 | 1.50 (0.63 to 3.36) | 0.29 | no |
+| 40 m | 48 | 66 | 3730 | 17.7 | 3.29 (1.97 to 5.73) | 6.7e-7 | (H1) |
+| 30 m | 16 | 58 | 1246 | 46.5 | 8.66 (5.13 to 15.2) | 1e-19 | yes |
+| 25 m | 16 | 229 | 1265 | 181 | 33.7 (21.3 to 56.2) | 2e-110 | yes |
+| 20 m | 16 | 956 | 1290 | 741 | 138 (88.8 to 227) | < 1e-300 | yes |
+
+Success: H1 meets its bar, and every secondary prediction on the rate ratios held. Mean speed at 40 m is 15.7 against
+15.9 km/h (1.3 % lower). The type prediction failed: at 40 m the added crashes are pedestrian strikes (43 against 6 clear),
+while rear-ends did not rise (6 against 8); rear-ends dominate only at 20 m (439 of 956, with 465 pedestrian).
+**Limits.** Drivers do not slow for fog, so the curve is an upper bound for drivers who keep their speed; cross traffic at
+junctions and pedestrians about to step out are still seen at any distance; one city, one seed per level.
+**Next.** Speed adaptation in fog; why pedestrians carry the 40 m excess; a half-AV city in fog.
+GIF: `docs/img/fog.gif` (one copy at 20 m, zoomed on the busiest signal; 4 crashes city-wide in the 40 s clip, 0 with clear sight on the same seed). Figure: `docs/img/fog.png`.
 
 ---
 

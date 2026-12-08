@@ -1,0 +1,190 @@
+{
+ "rows": {
+  "0.0": {
+   "sight_m": 0.0,
+   "copies": 48,
+   "crashes": 20,
+   "by_type": {
+    "rear-end": 8,
+    "angle": 0,
+    "left-turn": 3,
+    "sideswipe": 0,
+    "merge": 3,
+    "pedestrian": 6,
+    "bicycle": 0
+   },
+   "veh_h": 3722.01,
+   "speed_kmh": 15.92444190101585,
+   "finished": 22480
+  },
+  "120.0": {
+   "sight_m": 120.0,
+   "copies": 16,
+   "crashes": 6,
+   "by_type": {
+    "rear-end": 3,
+    "angle": 1,
+    "left-turn": 0,
+    "sideswipe": 1,
+    "merge": 0,
+    "pedestrian": 0,
+    "bicycle": 1
+   },
+   "veh_h": 1241.692638888889,
+   "speed_kmh": 15.753618397467525,
+   "finished": 7375
+  },
+  "80.0": {
+   "sight_m": 80.0,
+   "copies": 16,
+   "crashes": 8,
+   "by_type": {
+    "rear-end": 2,
+    "angle": 0,
+    "left-turn": 1,
+    "sideswipe": 0,
+    "merge": 0,
+    "pedestrian": 4,
+    "bicycle": 1
+   },
+   "veh_h": 1250.8895833333333,
+   "speed_kmh": 15.833891547182255,
+   "finished": 7465
+  },
+  "60.0": {
+   "sight_m": 60.0,
+   "copies": 16,
+   "crashes": 10,
+   "by_type": {
+    "rear-end": 0,
+    "angle": 0,
+    "left-turn": 2,
+    "sideswipe": 0,
+    "merge": 2,
+    "pedestrian": 5,
+    "bicycle": 1
+   },
+   "veh_h": 1238.108888888889,
+   "speed_kmh": 15.803382219119122,
+   "finished": 7396
+  },
+  "40.0": {
+   "sight_m": 40.0,
+   "copies": 48,
+   "crashes": 66,
+   "by_type": {
+    "rear-end": 6,
+    "angle": 0,
+    "left-turn": 8,
+    "sideswipe": 0,
+    "merge": 9,
+    "pedestrian": 43,
+    "bicycle": 0
+   },
+   "veh_h": 3730.0858333333335,
+   "speed_kmh": 15.724357728139857,
+   "finished": 22094
+  },
+  "30.0": {
+   "sight_m": 30.0,
+   "copies": 16,
+   "crashes": 58,
+   "by_type": {
+    "rear-end": 2,
+    "angle": 0,
+    "left-turn": 3,
+    "sideswipe": 0,
+    "merge": 0,
+    "pedestrian": 53,
+    "bicycle": 0
+   },
+   "veh_h": 1246.2402777777777,
+   "speed_kmh": 15.204273475888032,
+   "finished": 7040
+  },
+  "25.0": {
+   "sight_m": 25.0,
+   "copies": 16,
+   "crashes": 229,
+   "by_type": {
+    "rear-end": 73,
+    "angle": 2,
+    "left-turn": 6,
+    "sideswipe": 0,
+    "merge": 2,
+    "pedestrian": 141,
+    "bicycle": 5
+   },
+   "veh_h": 1264.4611111111112,
+   "speed_kmh": 14.746699472326814,
+   "finished": 6978
+  },
+  "20.0": {
+   "sight_m": 20.0,
+   "copies": 16,
+   "crashes": 956,
+   "by_type": {
+    "rear-end": 439,
+    "angle": 29,
+    "left-turn": 5,
+    "sideswipe": 0,
+    "merge": 10,
+    "pedestrian": 465,
+    "bicycle": 8
+   },
+   "veh_h": 1289.6402777777778,
+   "speed_kmh": 12.185128109582669,
+   "finished": 5401
+  }
+ },
+ "tests": {
+  "120.0": {
+   "RR": 0.8992587738936556,
+   "lo": 0.295518466934999,
+   "hi": 2.3217196991073665,
+   "p": 1.0,
+   "holm_reject": false
+  },
+  "80.0": {
+   "RR": 1.1901961770539966,
+   "lo": 0.45342824977412377,
+   "hi": 2.820938128177355,
+   "p": 0.6654464462941898,
+   "holm_reject": false
+  },
+  "60.0": {
+   "RR": 1.5031028504044697,
+   "lo": 0.6283149235577201,
+   "hi": 3.364494447855634,
+   "p": 0.2938718467385093,
+   "holm_reject": false
+  },
+  "40.0": {
+   "RR": 3.292855325268431,
+   "lo": 1.9713558395737847,
+   "hi": 5.734679388857632,
+   "p": 6.678027275955206e-07
+  },
+  "30.0": {
+   "RR": 8.66111390593708,
+   "lo": 5.132272867769474,
+   "hi": 15.20328720146166,
+   "p": 1.0119574388934492e-19,
+   "holm_reject": true
+  },
+  "25.0": {
+   "RR": 33.7036972711256,
+   "lo": 21.31822151175003,
+   "hi": 56.22148416201787,
+   "p": 1.6286945526582098e-110,
+   "holm_reject": true
+  },
+  "20.0": {
+   "RR": 137.95480884527447,
+   "lo": 88.81947985238224,
+   "hi": 226.88374549136535,
+   "p": 0.0,
+   "holm_reject": true
+  }
+ }
+}
