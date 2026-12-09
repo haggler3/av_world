@@ -1,0 +1,152 @@
+{
+ "date": "2026-12-09",
+ "rule": "Q = U R p / sqrt(b + e); pick argmax Q + 1.2 p~ sqrt(N)/(1+n), 3 rounds",
+ "candidates": [
+  {
+   "id": "fog_adapt",
+   "idea": "Default-off Behaviour.fog_adapt: humans slow toward the speed that stops within sight",
+   "files": "xnet/sim.py, avlab/fogadapt.py",
+   "build_min": 10,
+   "exp_min": 8,
+   "prior": 0.7,
+   "U": 4,
+   "R": 5,
+   "Q": 3.3
+  },
+  {
+   "id": "fog_ped",
+   "idea": "Why pedestrians carry the 40 m fog excess: crash log of crosswalk strikes vs sight",
+   "files": "avlab/crashlog use",
+   "build_min": 10,
+   "exp_min": 8,
+   "prior": 0.5,
+   "U": 2,
+   "R": 3,
+   "Q": 0.707
+  },
+  {
+   "id": "fog_av_city",
+   "idea": "Half-AV city in fog (AVs see through it)",
+   "files": "avlab/fog run",
+   "build_min": 5,
+   "exp_min": 10,
+   "prior": 0.6,
+   "U": 2,
+   "R": 4,
+   "Q": 1.239
+  },
+  {
+   "id": "fog_banks",
+   "idea": "Fog banks per street with patch_links (sight per link)",
+   "files": "xnet/sim.py",
+   "build_min": 20,
+   "exp_min": 10,
+   "prior": 0.5,
+   "U": 4,
+   "R": 3,
+   "Q": 1.095
+  },
+  {
+   "id": "sight_junction",
+   "idea": "Sight limit on cross traffic at junction gap acceptance",
+   "files": "xnet/sim.py",
+   "build_min": 25,
+   "exp_min": 10,
+   "prior": 0.35,
+   "U": 4,
+   "R": 3,
+   "Q": 0.71
+  },
+  {
+   "id": "speed_test",
+   "idea": "Failing speed benchmark test for xnet (backlog 5)",
+   "files": "tests/test_speed.py",
+   "build_min": 8,
+   "exp_min": 2,
+   "prior": 0.8,
+   "U": 3,
+   "R": 1.5,
+   "Q": 1.138
+  },
+  {
+   "id": "onset_extrap",
+   "idea": "Onset delay at dt 0.025 s and extrapolated limit",
+   "files": "avlab/latfine",
+   "build_min": 5,
+   "exp_min": 10,
+   "prior": 0.6,
+   "U": 1.5,
+   "R": 2,
+   "Q": 0.465
+  },
+  {
+   "id": "ref_delay",
+   "idea": "Give the falsifier reference the same delay",
+   "files": "avlab/falsify.py",
+   "build_min": 15,
+   "exp_min": 10,
+   "prior": 0.55,
+   "U": 3,
+   "R": 2.5,
+   "Q": 0.825
+  },
+  {
+   "id": "bench_seeds",
+   "idea": "Seeds and intervals on AVBench rows (part 1)",
+   "files": "avlab/twins",
+   "build_min": 5,
+   "exp_min": 35,
+   "prior": 0.6,
+   "U": 4,
+   "R": 3,
+   "Q": 1.138
+  },
+  {
+   "id": "envelope_failmap",
+   "idea": "Failure map of the envelope stack",
+   "files": "avlab/failmap",
+   "build_min": 10,
+   "exp_min": 15,
+   "prior": 0.4,
+   "U": 2,
+   "R": 2.5,
+   "Q": 0.4
+  }
+ ],
+ "rounds": [
+  {
+   "round": 1,
+   "id": "fog_adapt",
+   "check": "grep: v0 is computed right after the sight hide in xnet/sim.py step; one jnp.where on v0 suffices",
+   "update": "prior 0.7 -> 0.75"
+  },
+  {
+   "round": 2,
+   "id": "fog_adapt",
+   "check": "quick run, 4 copies/arm, 300 s, seed 5: fog 2 crashes (both pedestrian), full 0, speed -3 %",
+   "update": "prior 0.75 -> 0.8; merges fog_ped (adaptation tests the late-crosswalk mechanism)"
+  },
+  {
+   "round": 3,
+   "id": "speed_test",
+   "check": "avlab.speedcheck exists; a wall-time test in CI would be flaky on shared runners",
+   "update": "prior 0.8 -> 0.4"
+  }
+ ],
+ "kept": "fog_adapt",
+ "dropped": {
+  "fog_ped": "merged into fog_adapt (the experiment splits crashes by type)",
+  "fog_av_city": "no new capability (re-run of an old tool)",
+  "fog_banks": "good next step; less direct than closing the speed-adaptation gap named in yesterday's Next",
+  "sight_junction": "lower prior; bigger xnet change",
+  "speed_test": "flaky on shared CPUs (probe)",
+  "onset_extrap": "re-run of old analysis",
+  "ref_delay": "lower U*R",
+  "bench_seeds": "over 40 min",
+  "envelope_failmap": "low prior of k > 1"
+ },
+ "sources": [
+  "Brooks et al. 2011, Speed choice and driving performance in simulated foggy conditions, Accid. Anal. Prev. 43(3) 698-705 (pubmed 21376857)",
+  "Broughton, Switzer and Scott 2007, Accid. Anal. Prev. 39"
+ ]
+}

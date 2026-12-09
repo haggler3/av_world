@@ -1,0 +1,148 @@
+{
+ "rows": {
+  "clear": {
+   "sight_m": 0.0,
+   "fog_adapt": 0.0,
+   "copies": 48,
+   "crashes": 21,
+   "by_type": {
+    "rear-end": 6,
+    "angle": 0,
+    "left-turn": 4,
+    "sideswipe": 0,
+    "merge": 1,
+    "pedestrian": 10,
+    "bicycle": 0
+   },
+   "veh_h": 3728.8044444444445,
+   "veh_km": 58722.876,
+   "speed_kmh": 15.748446150747156,
+   "finished": 22172
+  },
+  "fog": {
+   "sight_m": 40.0,
+   "fog_adapt": 0.0,
+   "copies": 48,
+   "crashes": 61,
+   "by_type": {
+    "rear-end": 8,
+    "angle": 0,
+    "left-turn": 4,
+    "sideswipe": 0,
+    "merge": 2,
+    "pedestrian": 46,
+    "bicycle": 1
+   },
+   "veh_h": 3742.481111111111,
+   "veh_km": 58565.636,
+   "speed_kmh": 15.648879516351748,
+   "finished": 22081
+  },
+  "half": {
+   "sight_m": 40.0,
+   "fog_adapt": 0.5,
+   "copies": 48,
+   "crashes": 13,
+   "by_type": {
+    "rear-end": 2,
+    "angle": 0,
+    "left-turn": 4,
+    "sideswipe": 0,
+    "merge": 3,
+    "pedestrian": 3,
+    "bicycle": 1
+   },
+   "veh_h": 3777.083611111111,
+   "veh_km": 59287.524,
+   "speed_kmh": 15.696640610653384,
+   "finished": 22361
+  },
+  "full": {
+   "sight_m": 40.0,
+   "fog_adapt": 1.0,
+   "copies": 48,
+   "crashes": 11,
+   "by_type": {
+    "rear-end": 8,
+    "angle": 0,
+    "left-turn": 2,
+    "sideswipe": 0,
+    "merge": 0,
+    "pedestrian": 1,
+    "bicycle": 0
+   },
+   "veh_h": 3813.008333333333,
+   "veh_km": 57941.144,
+   "speed_kmh": 15.195651027950372,
+   "finished": 21418
+  }
+ },
+ "analysis": {
+  "H1_full_vs_fog": {
+   "RR": 0.1769924385130506,
+   "lo": 0.0839722362924645,
+   "hi": 0.339390732795529,
+   "p": 7.007835108296248e-10
+  },
+  "secondary": {
+   "half_vs_fog": {
+    "RR": 0.21116237389237436,
+    "lo": 0.10642683588877516,
+    "hi": 0.38850003466842836,
+    "p": 7.369496933969035e-09,
+    "holm_reject": true
+   },
+   "full_vs_clear": {
+    "RR": 0.5122420696929889,
+    "lo": 0.22304071661124442,
+    "hi": 1.1113410042377625,
+    "p": 0.07736932674422953,
+    "holm_reject": false
+   },
+   "full_vs_fog_per_km": {
+    "RR": 0.18227144993666075,
+    "lo": 0.08647680879498597,
+    "hi": 0.3495134678148722,
+    "p": 1.6041440480789475e-09,
+    "holm_reject": true
+   }
+  },
+  "fog_vs_clear": {
+   "RR": 2.8941466313275215,
+   "lo": 1.7374885432743372,
+   "hi": 5.00419326968528,
+   "p": 1.1326253036101615e-05
+  },
+  "speed_cost_full": 0.028962360399528264,
+  "speed_cost_half": -0.0030520456274027996
+ },
+ "setup": {
+  "arms": [
+   [
+    "clear",
+    0.0,
+    0.0
+   ],
+   [
+    "fog",
+    40.0,
+    0.0
+   ],
+   [
+    "half",
+    40.0,
+    0.5
+   ],
+   [
+    "full",
+    40.0,
+    1.0
+   ]
+  ],
+  "copies": 48,
+  "seconds": 600,
+  "warm_s": 120,
+  "seed": 9,
+  "area": "oakland"
+ }
+}

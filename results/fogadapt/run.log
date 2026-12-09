@@ -1,0 +1,43 @@
+clear  copies  48 crashes   21 veh-h  3728.8 rate/1000h    5.6 speed 15.7 km/h  types {'rear-end': 6, 'angle': 0, 'left-turn': 4, 'sideswipe': 0, 'merge': 1, 'pedestrian': 10, 'bicycle': 0}
+fog    copies  48 crashes   61 veh-h  3742.5 rate/1000h   16.3 speed 15.6 km/h  types {'rear-end': 8, 'angle': 0, 'left-turn': 4, 'sideswipe': 0, 'merge': 2, 'pedestrian': 46, 'bicycle': 1}
+half   copies  48 crashes   13 veh-h  3777.1 rate/1000h    3.4 speed 15.7 km/h  types {'rear-end': 2, 'angle': 0, 'left-turn': 4, 'sideswipe': 0, 'merge': 3, 'pedestrian': 3, 'bicycle': 1}
+full   copies  48 crashes   11 veh-h  3813.0 rate/1000h    2.9 speed 15.2 km/h  types {'rear-end': 8, 'angle': 0, 'left-turn': 2, 'sideswipe': 0, 'merge': 0, 'pedestrian': 1, 'bicycle': 0}
+{
+ "H1_full_vs_fog": {
+  "RR": 0.1769924385130506,
+  "lo": 0.0839722362924645,
+  "hi": 0.339390732795529,
+  "p": 7.007835108296248e-10
+ },
+ "secondary": {
+  "half_vs_fog": {
+   "RR": 0.21116237389237436,
+   "lo": 0.10642683588877516,
+   "hi": 0.38850003466842836,
+   "p": 7.369496933969035e-09,
+   "holm_reject": true
+  },
+  "full_vs_clear": {
+   "RR": 0.5122420696929889,
+   "lo": 0.22304071661124442,
+   "hi": 1.1113410042377625,
+   "p": 0.07736932674422953,
+   "holm_reject": false
+  },
+  "full_vs_fog_per_km": {
+   "RR": 0.18227144993666075,
+   "lo": 0.08647680879498597,
+   "hi": 0.3495134678148722,
+   "p": 1.6041440480789475e-09,
+   "holm_reject": true
+  }
+ },
+ "fog_vs_clear": {
+  "RR": 2.8941466313275215,
+  "lo": 1.7374885432743372,
+  "hi": 5.00419326968528,
+  "p": 1.1326253036101615e-05
+ },
+ "speed_cost_full": 0.028962360399528264,
+ "speed_cost_half": -0.0030520456274027996
+}

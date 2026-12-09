@@ -89,6 +89,10 @@ class Behaviour(NamedTuple):
     # limited sight for human drivers (fog, night, heavy rain; 0 = off) [m]: a leader, stop line, crosswalk or parked van
     # farther ahead than this is invisible to a human driver, who drives as if the road were clear. AVs are unaffected.
     sight: float = 0.0
+    # speed adaptation in fog (0 = off, read only when sight > 0): a human driver's desired speed v0 moves a share
+    # fog_adapt of the way down to v_sd, the speed that stops within sight after a 1 s reaction at the driver's comfortable
+    # braking b: v_sd = b (sqrt(1 + 2 sight / b) - 1). v0' = v0 - fog_adapt * max(v0 - v_sd, 0). 1 = full adaptation.
+    fog_adapt: float = 0.0
 
 
 class Reward(NamedTuple):
@@ -468,6 +472,9 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     # (hiding is monotone, so hiding the nearest of leader / stop target / parked van equals hiding each; vl_eff only
     # matters when something is seen, and then it is unchanged)
     g_eff = jnp.where((beh.sight > 0.0) & ~st.av & (g_eff > beh.sight), big, g_eff)
+    # ... and with beh.fog_adapt > 0 they slow toward the speed that stops within sight (reaction 1 s, braking st.b)
+    v_sd = st.b * (jnp.sqrt(1.0 + 2.0 * beh.sight / st.b) - 1.0)
+    v0 = jnp.where((beh.fog_adapt > 0.0) & (beh.sight > 0.0) & ~st.av, v0 - beh.fog_adapt * jnp.maximum(v0 - v_sd, 0.0), v0)
     # what AVs perceive: gaps with multiplicative sensor noise
     nz = 1.0 + beh.perception_noise * jnp.clip(jax.random.normal(k_n, (N,)), -3.0, 3.0)
 
