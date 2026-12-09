@@ -14,7 +14,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 3. **Visibility (rain, night)**: a per-copy sight distance that limits what drivers and AVs observe. AV half done 2026-11-23
    (`avlab.visibility`, the AV's leader is hidden beyond sight, optional phantom obstacle at the sight edge; no `xnet/` change).
    Human half done 2026-12-08 (`Behaviour.sight`, default off: leader, stop line / signal, crosswalk and parked van hidden
-   beyond sight). Still open: drivers who slow down in fog, sight at junction gap acceptance (cross traffic), fog per street.
+   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Still open: sight at junction gap acceptance (cross traffic), fog per street.
 4. ~~**AV sensor noise**~~ (done 2026-11-20, second run: `avlab.sensornoise`, range / speed error and missed detections on the leader,
    per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
@@ -25,7 +25,11 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 
 ## What to try next (running list)
 
-0000. **Fog** (2026-12-08): drivers keep their speed in fog, which real drivers do only in part (Broughton et al. 2007). Add a
+00000. **Fog speed adaptation** (2026-12-09): slowing toward the sight-stopping speed cut 40 m fog crashes to 0.18x
+   (0.08 to 0.34) at 2.9 % speed. Next: the same at 20 and 30 m sight, where the cap is far below the limit; a per-driver
+   compliance $c \sim$ Beta (most drivers under-adapt); fog banks per street with `xnet.sim.patch_links`; a half-AV city in fog.
+
+0000. ~~Speed adaptation~~ (done 2026-12-09). **Fog** (2026-12-08): drivers keep their speed in fog, which real drivers do only in part (Broughton et al. 2007). Add a
    default-off speed adaptation (desired speed capped at a share of the speed that stops within sight) and measure how much of
    the 40 m crash excess it removes; find why the excess at 40 m is pedestrian strikes (crosswalk seen late? crash log);
    a half-AV city in fog (the AVs see through it); fog banks per street with `xnet.sim.patch_links`; sight for cross traffic.
@@ -114,6 +118,53 @@ Changes that add a capability. Several earlier ideas were dropped because one of
     with the envelope; replace the reaction-time reference by the fuzzy safety model of R157 and check the label agreement.
 
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
+
+---
+
+## 2026-12-09 - Drivers who slow down in fog (`Behaviour.fog_adapt`)
+
+**What changed.** New default-off field `Behaviour.fog_adapt` in `xnet/sim.py` (two lines after the sight hide: a human
+driver's desired speed moves toward the speed that stops within sight). New `avlab/fogadapt.py` (four-arm run and tests),
+`avlab/fogadapt_plot.py`, `tests/test_fogadapt.py` (4 tests), `docs/img/fogadapt.png`, `docs/img/fogadapt.gif`,
+`results/fogadapt/fogadapt.json`, `results/daily/2026-12-09/` (search and predictions).
+**Why.** Yesterday's fog drivers kept their speed, so the fog curve was an upper bound. Simulator studies find that drivers
+in fog slow down, but not enough to stop for obstacles they cannot see yet (Brooks et al. 2011, Accid. Anal. Prev. 43, 698).
+**How it works.** Let $s$ be the sight distance, $b$ the driver's comfortable braking (1.5 to 2.5 m/s$^2$) and $v_0$ the
+desired speed. The speed that stops within sight after a 1 s reaction solves $v \cdot 1\,\mathrm{s} + v^2/2b = s$:
+$$v_{sd} = b\left(\sqrt{1 + 2s/b} - 1\right), \qquad v_0' = v_0 - c\,\max(v_0 - v_{sd}, 0),$$
+with $c$ = `fog_adapt` $\in [0, 1]$. At $s = 40$ m, $v_{sd}$ is 34 to 43 km/h; the Oakland limit is 40 km/h. AVs are not
+affected. The field is read only when `sight` > 0. With $c = 0$ per-copy counters for a fixed seed are identical, and 200
+steps of 16 Oakland copies take 1.008x as long (pooled median of 2 interleaved pairs of 5 runs; the pairs gave 1.09 and 0.98).
+```
+arms = clear (sight 0), fog (40 m, c 0), half (40 m, c 0.5), full (40 m, c 1); 48 copies each, one compiled program
+Oakland, all-human calibrated drivers, seed 9, 120 s warm-up, 600 s measured; k = crashes, t = vehicle-hours
+RR(a, b) = (k_a/t_a) / (k_b/t_b); test: k_a ~ Binomial(k_a + k_b, t_a/(t_a + t_b)) under RR = 1
+```
+**Experiment** (`results/daily/2026-12-09/predictions.md`, written before the run; a 4-copy probe on seed 5 was seen).
+H1: $\mathrm{RR}(\text{full}, \text{fog}) < 1$, two-sided $p < 0.05$; expected 0.4, power above 0.95 with about 66 fog
+crashes. Secondary (Holm over 3): half vs fog significant; full vs clear not significant; full vs fog per vehicle-km
+significant. The pre-registration first gave $v_{sd}$ as 22 to 29 km/h (an arithmetic slip); it was corrected to 34 to 43 km/h
+after launch and before any result was seen.
+**Result** (`results/fogadapt/fogadapt.json`).
+
+| arm | crashes | pedestrian | vehicle-h | per 1000 veh-h | mean speed | RR vs fog (95 %) | p |
+|---|---|---|---|---|---|---|---|
+| clear | 21 | 10 | 3729 | 5.6 | 15.7 km/h | | |
+| fog, c = 0 | 61 | 46 | 3743 | 16.3 | 15.6 km/h | 1 | |
+| fog, c = 0.5 | 13 | 3 | 3777 | 3.4 | 15.7 km/h | 0.21 (0.11 to 0.39) | 7.4e-9 (Holm yes) |
+| fog, c = 1 | 11 | 1 | 3813 | 2.9 | 15.2 km/h | 0.18 (0.08 to 0.34) | 7.0e-10 (H1) |
+
+Success: H1 meets its bar, and all three secondary predictions held (full vs clear 0.51, 0.22 to 1.11, p 0.077, not
+significant; per vehicle-km 0.18, 0.09 to 0.35). The fog excess replicated on a new seed (2.89 vs clear, 1.74 to 5.00).
+Adaptation removes the pedestrian strikes (46 to 1) at a 2.9 % cost in mean speed, and half adaptation does about as well
+at no measurable cost. A likely reason for the small speed cost, not tested here: the cap binds only at free speed, where a
+crosswalk in use appears late, while much vehicle time is spent queuing below it.
+**Limits.** One city with one speed limit (40 km/h), so $v_{sd}$ is close to the limit and the cut is small; the cap does not
+stop drivers who are already too fast for an unseen pedestrian about to step out. Full adaptation fell below clear (0.51,
+not significant): in clear weather the same drivers may be fast for crosswalks, which this test cannot separate.
+**Next.** Fog at a 20 to 30 m sight, where $v_{sd}$ falls well below the limit and the speed cost should be real; a
+compliance distribution (each driver a random $c$, Brooks et al.: most drivers under-adapt); fog banks per street.
+GIF: `docs/img/fogadapt.gif` (20 m sight, same seed, c = 0 vs c = 1; 4 crashes city-wide in the clip against 0). Figure: `docs/img/fogadapt.png`.
 
 ---
 
