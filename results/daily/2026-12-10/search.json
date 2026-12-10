@@ -1,0 +1,175 @@
+{
+ "date": "2026-12-10",
+ "formula": "Q = U R p / sqrt(b + e); pick argmax Q + 1.2 p~ sqrt(N)/(1+n)",
+ "candidates": [
+  {
+   "name": "fog_banks",
+   "idea": "Fog on some streets only: J['link_fog'] mask limits Behaviour.sight to masked links",
+   "files": "xnet/sim.py, avlab/fogbank.py",
+   "build_min": 10,
+   "exp_min": 5,
+   "prior": 0.75,
+   "U": 4,
+   "R": 4,
+   "Q": 3.098,
+   "check": "grep: patch_links + link_patch hook exists (sim.py:188, 265); quick run 8 copies 7 s; full/empty mask tests bit-identical",
+   "n_checks": 3
+  },
+  {
+   "name": "fog_compliance",
+   "idea": "Per-driver fog_adapt drawn from a Beta (most drivers under-adapt)",
+   "files": "xnet/sim.py State, reset",
+   "build_min": 20,
+   "exp_min": 8,
+   "prior": 0.5,
+   "U": 3,
+   "R": 3,
+   "Q": 0.85,
+   "check": "grep: needs a new per-vehicle State field set at spawn; larger xnet change",
+   "n_checks": 0
+  },
+  {
+   "name": "fog_20m",
+   "idea": "fog_adapt at 20-30 m sight, where v_sd is far below the limit",
+   "files": "avlab/fogadapt.py",
+   "build_min": 2,
+   "exp_min": 8,
+   "prior": 0.7,
+   "U": 1,
+   "R": 3,
+   "Q": 0.664,
+   "check": "no new capability (re-run of an existing tool); dropped by the skill rule",
+   "n_checks": 0
+  },
+  {
+   "name": "cross_sight",
+   "idea": "Sight limit at junction gap acceptance (cross traffic)",
+   "files": "xnet/sim.py junction logic",
+   "build_min": 25,
+   "exp_min": 8,
+   "prior": 0.4,
+   "U": 4,
+   "R": 4,
+   "Q": 1.114,
+   "check": "grep: gap acceptance spread over several code paths; >40 min risk",
+   "n_checks": 0
+  },
+  {
+   "name": "speed_test",
+   "idea": "A failing test when 200 steps x 16 copies get >5 % slower (backlog 5)",
+   "files": "tests/, avlab/speedcheck.py",
+   "build_min": 8,
+   "exp_min": 3,
+   "prior": 0.5,
+   "U": 3,
+   "R": 2,
+   "Q": 0.905,
+   "check": "timing noise on shared CPU: two medians today 2.2-3.8 s spread; a 5 % bar would flake",
+   "n_checks": 0
+  },
+  {
+   "name": "crash_other_party",
+   "idea": "Crash log rows carry the other party of each crash",
+   "files": "avlab/crashlog.py, xnet diag",
+   "build_min": 25,
+   "exp_min": 5,
+   "prior": 0.5,
+   "U": 4,
+   "R": 3,
+   "Q": 1.095,
+   "check": "diag exposes masks but not partner index; needs xnet diag change",
+   "n_checks": 0
+  },
+  {
+   "name": "bench_seeds",
+   "idea": "Seeds with intervals on every AVBench row",
+   "files": "avlab/twins",
+   "build_min": 5,
+   "exp_min": 45,
+   "prior": 0.7,
+   "U": 3,
+   "R": 4,
+   "Q": 1.188,
+   "check": "45 min compute; over budget",
+   "n_checks": 0
+  },
+  {
+   "name": "scooter",
+   "idea": "A new road user (e-scooter) on bike lanes",
+   "files": "xnet/sim.py kinds",
+   "build_min": 40,
+   "exp_min": 10,
+   "prior": 0.3,
+   "U": 4,
+   "R": 4,
+   "Q": 0.679,
+   "check": "over 40 min",
+   "n_checks": 0
+  },
+  {
+   "name": "fog_bank_av",
+   "idea": "Half-AV city with fog banks (AVs see through)",
+   "files": "avlab/fogbank.py",
+   "build_min": 3,
+   "exp_min": 5,
+   "prior": 0.6,
+   "U": 2,
+   "R": 4,
+   "Q": 1.697,
+   "check": "depends on fog_banks; a later day",
+   "n_checks": 0
+  },
+  {
+   "name": "ctrl_dt",
+   "idea": "Control step 0.025 s for the latency onset limit",
+   "files": "avlab/latfine.py",
+   "build_min": 3,
+   "exp_min": 10,
+   "prior": 0.6,
+   "U": 1,
+   "R": 2,
+   "Q": 0.333,
+   "check": "re-run of an existing tool",
+   "n_checks": 0
+  }
+ ],
+ "rounds": [
+  {
+   "round": 1,
+   "pick": "fog_banks",
+   "score": 3.098
+  },
+  {
+   "round": 2,
+   "pick": "fog_banks",
+   "score": 3.179
+  },
+  {
+   "round": 3,
+   "pick": "fog_banks",
+   "score": 3.174
+  }
+ ],
+ "kept": "fog_banks",
+ "why": "adds a capability later days need (fog per street, backlog 3 open item); default-off, compile-time switch; cheap experiment with power > 0.9",
+ "dropped": {
+  "fog_20m": "re-run, no new capability",
+  "ctrl_dt": "re-run",
+  "bench_seeds": "45 min",
+  "scooter": "> 40 min",
+  "cross_sight": "> 40 min risk",
+  "crash_other_party": "needs xnet diag change, > budget",
+  "speed_test": "timing noise makes a 5 % bar flaky",
+  "fog_compliance": "lower Q; per-vehicle state",
+  "fog_bank_av": "builds on today's change; next"
+ },
+ "outcome": {
+  "H1_RR_fogged": "2.03 (1.28 to 3.29), p 0.0018, success",
+  "S1_spill": "0.81 (0.41 to 1.59), p 0.53, held",
+  "S2_city": "1.50 (1.04 to 2.19), p 0.027, Holm not rejected (prediction missed)",
+  "post_hoc_fast_links": "4.64 (2.24 to 10.8)",
+  "post_hoc_40kmh_links": "0.70 (0.33 to 1.47)",
+  "speed_ratio": 0.997,
+  "regression": "per-copy counters identical; full mask = uniform fog, empty mask = clear (bit-identical)"
+ }
+}
