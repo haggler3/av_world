@@ -48,3 +48,13 @@ results/realism_full.log
 # dwm.simagents training pairs (80 MB; rebuilt by `python -m dwm.simagents --stage data`)
 results/simagents/train_data.npz
 results/simagents_quick/
+
+# paper build files (main.pdf is kept)
+paper/*.aux
+paper/*.log
+paper/*.bbl
+paper/*.blg
+paper/*.out
+paper/*.fdb_latexmk
+paper/*.fls
+paper/build.log

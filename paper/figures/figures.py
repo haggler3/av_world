@@ -181,7 +181,7 @@ def fig2():
     s3 = pa.series([r["copies"] for r in ppo], [r["vehicle_steps_per_s"] for r in ppo], color=ORANGE)
     f.text(s1[0][0] + 2, s1[0][1] - 9, "4 CPU devices (shard_map)", size=FS_NOTE, fill=INK, weight=600)
     f.text(s2[1][0] - 2, s2[1][1] - 9, "1 CPU device", size=FS_NOTE, fill=INK, weight=600)
-    f.text(s3[-1][0] + 2, s3[-1][1] + 15, "1 device, learned (PPO) AVs", size=FS_NOTE, fill=INK, weight=600, anchor="end")
+    f.text(s3[-1][0] + 2, s3[-1][1] + 18, "1 device, learned (PPO) AVs", size=FS_NOTE, fill=INK, weight=600, anchor="end")
     best = max(r["vehicle_steps_per_s"] for r in shd)
     pa.title("a", "Measured throughput on a 4-core CPU")
     # (b) minutes to detect a crash-rate ratio
@@ -201,7 +201,9 @@ def fig2():
     # mark 1.5x on the sharded CPU line
     t15 = minutes_to_detect(1.5, best)
     f.circle(pb.X(1.5), pb.Y(t15), 3.4, fill=BLUE)
-    f.text(pb.X(1.5) + 7, pb.Y(t15) + 13, f"1.5× in {t15:.0f} min", size=FS_NOTE, fill=INK, weight=650)
+    lx_, ly_ = pb.X(1.95), pb.Y(28)
+    f.line(pb.X(1.5) + 3, pb.Y(t15) - 3, lx_ - 3, ly_ + 2, stroke=INK3, width=0.8)
+    f.text(lx_, ly_ + 3, f"1.5\u00d7 change in {t15:.0f} min", size=FS_NOTE, fill=INK, weight=650)
     lx = 600
     f.text(lx - 2, 34, "", size=FS_NOTE)
     for i, (name, pts, col) in enumerate(ends):
@@ -273,7 +275,7 @@ def fig3():
     f.text(pc.X(40) + 6, pc.Y(t40["RR"]) + 3, f"{t40['RR']:.1f}× at 40 m", size=FS_NOTE, fill=INK, weight=600)
     pc.axes(xticks=[20, 40, 60, 80, 100, 120], yticks=yt, xfmt=lambda v: f"{v:g}", yfmt=lambda v: f"{v:g}×",
             xlab="human drivers' sight distance (m)", ylab="crash-rate ratio", ylab_dx=28)
-    pc.title("c", "A pre-registered dose–response: fog", dy=-12)
+    pc.title("c", "Fog: a pre-registered dose\u2013response", dy=-12)
     save(f, "fig3_calibration")
 
 
