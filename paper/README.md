@@ -1,6 +1,16 @@
-# Paper: Counting Crashes at Scale
+# Paper: Counting Crashes
 
-An ICML-style paper (official `icml2026.sty`) that pulls the pieces of av_world into one argument: safety evaluation is
+Two versions of the same paper:
+
+* **`tmlr/main.pdf`: the journal version** (TMLR style, single column, no page limit). This is the one to submit. It adds a section on
+  the rare-failure factory and interoperability (Figure 7, Table 2), a pre-registered test of whether effects measured in riskier worlds
+  transport back (Section 7, Figure 8, `avlab/transport.py`), and states the absolute-rate gap to real roads. Build:
+  `cd paper/tmlr && latexmk -pdf main.tex`.
+* **`main.pdf`: the conference version** (ICML 2026 style, 8 pages).
+
+Which other papers the repository supports, and what each still needs: [`PORTFOLIO.md`](PORTFOLIO.md).
+
+The conference version is an ICML-style paper (official `icml2026.sty`) that pulls the pieces of av_world into one argument: safety evaluation is
 counting, and the time to resolve an effect falls with crash rate x throughput x pairing. The PDF is `main.pdf`.
 
 ## Rebuild
@@ -27,6 +37,8 @@ a colour-blind-validated palette (blue / orange / aqua, checked with the dataviz
 |---|---|
 | 1 world + stack | `figures/data/map.json` (from `map_data.py`) |
 | 2 scaling | `results/scaling/*.json` |
+| 7 failure database | `results/failures/rates.json` |
+| 8 transport | `results/transport/transport.json` |
 | 3 calibration, sim-to-real, fog | `results/calibration.json`, `results/realism/scoreboard.json`, `results/fog/fog.json` |
 | 4 evaluation | `results/bench/leaderboard.json` |
 | 5 critic | `results/nets/counterfactual.json` |

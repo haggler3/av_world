@@ -1,0 +1,659 @@
+\documentclass[10pt]{article}
+\usepackage{tmlr}
+% \usepackage[accepted]{tmlr}   % camera-ready
+% \usepackage[preprint]{tmlr}   % arXiv
+
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb,mathtools,amsthm}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage[capitalize,noabbrev]{cleveref}
+\usepackage{enumitem}
+
+\newcommand{\avw}{\textsf{av\_world}}
+\newcommand{\xnet}{\textsf{xnet}}
+\newcommand{\vsps}{vehicle-steps/s}
+\theoremstyle{plain}
+\newtheorem{proposition}{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+
+\title{Counting Crashes: A Calibrated, Accelerator-Native City Simulator and Rare-Failure Factory for Evaluating Driving Policies}
+
+\author{\name Anonymous authors \\ \addr Paper under double-blind review}
+
+\def\month{MM}
+\def\year{YYYY}
+\def\openreview{\url{https://openreview.net/forum?id=XXXX}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Whether a driving policy is safe is a question about rare events, and rare events are settled by counting: detecting a
+1.5$\times$ change in crash rate at conventional significance and power takes about 80 crashes in the baseline arm alone. We
+argue that a simulator used for safety evaluation should therefore be designed and judged as a \emph{counting instrument}, and we
+derive what such an instrument needs from one expression: the wall-clock time to resolve an effect falls with the product of the
+per-step crash rate, the throughput, and the variance removed by pairing. We present \avw{}, a whole-city traffic simulator
+written as one pure, fixed-shape JAX step function. Its human drivers make mistakes that reproduce the published crash mix by type,
+its behaviour was patched against 400 real Argoverse~2 scenes after separating sensor, scene and driver differences, and identity-keyed
+random numbers keep two worlds that differ in one knob paired through batching. On a four-core CPU it advances $1.6\times10^{6}$
+vehicle-steps per second, enough to resolve a 1.5$\times$ change in crash rate in about five minutes; the same program shards across
+accelerators. Because every crash is a complete simulated event, \avw{} also works as a rare-failure factory: one command produces
+889 crash scenarios from 11 city areas in dry and wet conditions in about 17 minutes, each exported to ten formats read by common
+AV tools and checked with those tools' own readers. A pre-registered experiment shows why the crash rate should stay calibrated rather
+than be amplified: the effect of the same intervention measured in a riskier world does not transfer back to the calibrated one.
+Using the instrument, we find that one reinforcement-learning training run does not rank policies, that a safety filter's intervention
+share predicts the hidden risk of the policy it protects (Spearman $\rho=0.86$), and that a perception-latency budget can be mapped
+exhaustively in seconds. All claims are pre-registered, including those that failed, and all code, results and pre-registrations are released.
+\end{abstract}
+
+% =====================================================================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Suppose you change one line of an autonomous vehicle (AV) planner and want to know whether the car now crashes less. In the
+calibrated city traffic used in this paper, a crash happens about once every 170 vehicle-hours. Detecting a 1.5$\times$
+change at 5\% significance and 80\% power requires about 80 crashes in the baseline arm (\cref{eq:crashes}), so tens of
+thousands of vehicle-hours of driving. On public roads that is a year of a small fleet; for fatal crashes,
+\citet{kalra2016driving} estimate billions of miles. Exposure on that scale can only come from simulation, which makes a
+simulator for safety evaluation a counting instrument. It should be judged by how quickly it produces crashes that mean something.
+
+Driving simulators are usually judged on two other axes. Log-replay simulators such as Waymax and GPUDrive
+\citep{gulino2023waymax,kazemkhani2025gpudrive} reach millions of agent-steps per second on accelerators, but they replay 9-second
+snippets whose crashes are whatever the logs contain. Game-engine simulators such as CARLA \citep{dosovitskiy2017carla} render
+sensors but step a few thousand vehicles per second. Traffic microsimulators such as SUMO \citep{lopez2018sumo} are collision-free
+by design. Self-play systems such as Gigaflow \citep{cusumano2025gigaflow} fill the world with copies of the learner, so no one in it
+runs a red light. None of these is designed so that its crash counts can be used as evidence.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/pdf/fig1_world.pdf}
+  \caption{\textbf{\avw{} in one picture.} \textbf{(a)} The Oakland neighbourhood of Pittsburgh, built from open map data:
+  one moment of 372 vehicles (25\% AVs, blue), and every crash in 3,485 simulated vehicle-hours of calibrated traffic (orange rings).
+  Crashes are rare, so evidence must be counted at scale. \textbf{(b)} The simulator is one pure, fixed-shape step function;
+  batching (\texttt{vmap}) and device sharding (\texttt{shard\_map}) move it from a laptop CPU to an accelerator cluster unchanged,
+  and every tool in the paper calls it.}
+  \label{fig:world}
+\end{figure}
+
+Our starting point is that the wall-clock time to resolve an effect has a simple form (\cref{sec:resolution}):
+\begin{equation}
+  T(\mathrm{RR}) \;\propto\; \frac{1}{(\log \mathrm{RR})^{2}}\cdot\frac{1}{\lambda\,\Theta\,R},
+  \label{eq:headline}
+\end{equation}
+where RR is the rate ratio to detect, $\lambda$ the crash rate per vehicle-step, $\Theta$ the throughput in vehicle-steps per
+second, and $R$ the factor by which pairing two worlds reduces variance. Each factor becomes a design requirement. $\lambda$ must
+come from mechanisms tied to real crash data, or the counts mean nothing. $\Theta$ must be high on the hardware people actually have.
+$R$ must be large, which requires that two worlds differing in one knob share every other random number. A tempting shortcut is
+to raise $\lambda$ by making everyone drive worse. We test that shortcut directly and find that it changes the answer
+(\cref{sec:transport}).
+
+\paragraph{Contributions.}
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{A design principle for evaluation simulators} (\cref{sec:resolution}). \Cref{eq:headline} turns the statistics of
+  rare events into requirements on the simulator, and explains what each design choice is worth in minutes.
+  \item \textbf{A simulator built for counting} (\cref{sec:system,sec:scaling}). \xnet{}, the core of \avw{}, simulates whole
+  neighbourhoods from OpenStreetMap with signals, conflict-point right of way, merges, pedestrians, cyclists, buses and seven crash types.
+  It is one pure JAX function with fixed shapes, and identity-keyed random numbers make pairing survive batching (variance reduction for
+  a crash-rate difference rises from 1.40 to 2.13). On 4 CPU cores it reaches $1.6\times10^{6}$ \vsps{}.
+  \item \textbf{Evidence about what the counts mean} (\cref{sec:calib,sec:transport}). The crash mix by type, three dose--responses,
+  and a decomposition of the gap to 400 real Argoverse~2 scenes that separates sensor, scene and driver differences (gap 2.47 $\to$ 0.85).
+  We state plainly that the absolute crash rate is far above real roads, and we test, with a pre-registered experiment, whether relative
+  effects measured at one base rate transport to another.
+  \item \textbf{A rare-failure factory} (\cref{sec:factory}). One command turns simulation into a cross-city crash-scenario database:
+  889 scenarios from 11 areas in 17 minutes on a CPU, each written in ten formats (Waymo Open Motion, Argoverse~2, ScenarioNet, GPUDrive,
+  CommonRoad, OpenSCENARIO, CARLA, raster, tables) and checked with the target tools' own readers, plus Gym, PettingZoo, PyTorch, ONNX and a
+  TCP software-in-the-loop bridge.
+  \item \textbf{Three uses of the instrument} (\cref{sec:use}): retraining a policy re-rolls its benchmark scores (per-scenario SD 36 points);
+  a safety filter's intervention share predicts the unaided risk of the policy it protects ($\rho=0.86$); and a perception-latency budget
+  mapped exhaustively over 131{,}072 scenarios.
+  \item \textbf{A pre-registered record} (\cref{app:ledger}). Every claim was written down with a test that could fail before the run.
+  We report the predictions that failed and the plausible claims that were refuted alongside those that passed.
+\end{itemize}
+
+\paragraph{Scope.} All findings are properties of this simulator and its calibrated drivers. Where they suggest something about real
+traffic, we state it as a hypothesis for real data, not as a conclusion. Companion work uses the same simulator to study learning from
+exact interventions (risk critics trained on forks, a control barrier function as a teacher, and latent world-model planning); we
+summarise one of those results in \cref{sec:use} because it illustrates a capability of the instrument.
+
+% =====================================================================================================================
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Driving simulators.} Waymax \citep{gulino2023waymax}, GPUDrive \citep{kazemkhani2025gpudrive} and Nocturne
+\citep{vinitsky2022nocturne} batch logged scenes on accelerators; nuPlan \citep{caesar2021nuplan} scores closed-loop planning on logs;
+CARLA \citep{dosovitskiy2017carla} and MetaDrive \citep{li2022metadrive} simulate sensors and physics; SUMO \citep{lopez2018sumo} and
+CityFlow \citep{zhang2019cityflow} simulate city traffic without crashes; Gigaflow \citep{cusumano2025gigaflow} scales self-play to
+billions of kilometres. \avw{} shares Waymax's functional, batched interface but generates its own traffic, and differs from all of
+them in treating \emph{risk} as something to calibrate. Learned sim agents \citep{suo2021trafficsim,montali2023wosac} are complementary;
+\avw{} includes a token model of every vehicle that can drive a whole city in closed loop after one DAgger round \citep{ross2011dagger}.
+
+\paragraph{Scenario formats and datasets.} The Waymo Open Motion Dataset \citep{ettinger2021womd}, Argoverse~2 \citep{wilson2021argoverse2},
+ScenarioNet \citep{li2022scenarionet}, CommonRoad \citep{althoff2017commonroad} and ASAM OpenSCENARIO \citep{asam2020openscenario} define
+the formats in which driving scenarios circulate. Real logs contain few crashes. \avw{}'s failure factory writes simulated crashes into
+these formats so that existing tools can consume them without new code.
+
+\paragraph{Rare-event evaluation.} Importance sampling \citep{zhao2017accelerated,okelly2018scalable} and learned adversaries
+\citep{feng2023dense} raise the rate of informative events; \citet{corso2021survey} survey black-box validation. These raise $\lambda$
+in \cref{eq:headline} by tilting the scenario distribution, and when the tilt is known and reweighted the estimate stays unbiased.
+Our transport experiment concerns a different, common practice: raising human error everywhere to make crashes frequent and then
+reading off relative effects without reweighting. \avw{} raises $\Theta$ and $R$ and keeps $\lambda$ tied to calibrated mechanisms;
+the approaches compose. Common random numbers are a classical variance-reduction tool \citep{glasserman2004monte}; our contribution is
+making them survive the slot reshuffling of a batched multi-agent simulator. Transportability of causal effects across populations is
+formalised by \citet{pearl2014transportability}; effect-measure modification is a standard concern in epidemiology \citep{rothman2008modern}.
+
+\paragraph{Evaluation practice.} Our findings on retraining extend concerns about reinforcement-learning reproducibility
+\citep{henderson2018matters,agarwal2021precipice} to safety benchmarks, where rare events make them sharper. Control barrier functions
+\citep{ames2019cbf} and shields \citep{alshiekh2018shield} filter unsafe actions; we use the filter's activity as a diagnostic.
+We follow pre-registration practice \citep{nosek2018preregistration} to guard against the selective reporting that \citet{lipton2018troubling}
+document in machine learning.
+
+% =====================================================================================================================
+\section{Resolving rare events}
+\label{sec:resolution}
+
+Let $k_0$ and $k_1$ be crash counts in two worlds (say, two policies) observed over equal exposure, with $k_j \sim
+\mathrm{Poisson}(\lambda_j E)$. The Wald test of $\log \mathrm{RR} = \log(\lambda_1/\lambda_0)$ has variance $1/k_0 + 1/k_1$.
+Detecting $\mathrm{RR}$ at two-sided level $\alpha$ with power $1-\beta$ therefore needs
+\begin{equation}
+  k_0 \;=\; \frac{(z_{1-\alpha/2} + z_{1-\beta})^{2}\,(1 + 1/\mathrm{RR})}{(\log \mathrm{RR})^{2}}
+  \label{eq:crashes}
+\end{equation}
+crashes in the baseline arm: 80 for $\mathrm{RR} = 1.5$, 1{,}650 for $\mathrm{RR}=1.1$. The exposure for both arms is $2k_0/\lambda$
+vehicle-steps, so a simulator with throughput $\Theta$ needs $T = 2k_0/(\lambda\Theta)$ seconds. If the arms are paired so that the
+variance of their difference falls by a factor $R$, the required exposure falls by roughly the same factor, which gives \cref{eq:headline}.
+
+\Cref{eq:headline} says what each design choice is worth. Doubling throughput halves $T$. So does doubling the crash rate per step,
+but only if the extra crashes respond to interventions as the calibrated ones do, which is an empirical question (\cref{sec:transport}).
+A collision-free simulator has $\lambda=0$ and resolves nothing, however fast it runs.
+
+\paragraph{Pairing by monotone coupling.} Pairing needs the two worlds to share randomness in a way that preserves each world's law.
+\begin{proposition}[monotone thinning]
+\label{prop:thin}
+Let a mistake occur for vehicle $i$ at step $t$ when $U_{i,t} < p\,\Delta t$, with $U_{i,t}$ uniform on $[0,1)$ and shared between two worlds
+with rates $p_0 < p_1$. Then each world's mistake process has its correct law, and every mistake in world~0 is also a mistake in world~1.
+\end{proposition}
+The proof is immediate ($\{U<p_0\Delta t\}\subseteq\{U<p_1\Delta t\}$). The difficulty is practical: a batched simulator indexes random numbers
+by array slot, and when one world's crash changes which vehicle sits in a slot, the coupling is lost. \Cref{sec:system} keys random numbers by
+vehicle identity instead. Crashes still cascade differently in the two worlds after the first divergent event, so $R$ is bounded in practice.
+
+% =====================================================================================================================
+\section{The simulator}
+\label{sec:system}
+
+\paragraph{The world.} \xnet{} turns an OpenStreetMap bounding box into a road network of links, lanes and junction \emph{movements}. Every
+pair of movements that cross or merge becomes a conflict point with a priority rule. Vehicles follow the Intelligent Driver Model (IDM;
+\citealp{treiber2000idm}) with per-driver parameters, change lanes when a lane ends (zipper merges) or to pass a slow or stopped car, yield at
+conflict points by gap acceptance, and obey signals and stop signs. Pedestrians cross at crosswalks, cyclists ride at their own speed, buses
+stop, vans double-park and cars break down. A contact between two road users is a crash of one of seven types (rear-end, angle, left-turn,
+sideswipe, merge, pedestrian, cyclist) and leaves a wreck that later traffic must avoid. Ten US areas and Paris are bundled; any OpenStreetMap
+extract can be imported. Weather enters as knobs: road friction, and a sight distance for human drivers (fog), optionally on a subset of links.
+
+\paragraph{Calibrated human error.} A perfect driver model never crashes. \avw{} gives human drivers the mistakes behind real junction
+crashes: running red lights, entering a conflict point without looking, distraction (a burst of time without reacting), aggressive gap
+acceptance and pedestrians crossing against the signal. Mistake rates are fitted so that the simulated crash mix by type matches published
+junction-crash shares (\cref{sec:calib}). AVs drive the same network with a rule-based planner, a learned policy, or any function a user
+supplies, and can be wrapped in a control barrier function (CBF; \citealp{ames2019cbf}) that caps acceleration so that the car can always stop
+behind its leader. A Lean~4 proof in the repository characterises when that guarantee holds: the filter can always be obeyed if and only if
+road friction is at least 2/3.
+
+\paragraph{One pure, fixed-shape step.} The state of an area is a pytree of arrays with a fixed number of vehicle slots (1{,}024 by default);
+\texttt{step(state, net, behaviour)} returns the next state and per-vehicle transitions with no Python control flow on data. A rollout is a
+\texttt{lax.scan}; $E$ copies are a \texttt{vmap}; $D$ devices are one \texttt{shard\_map} over the copy axis (\cref{fig:world}b). Fixed shapes
+are what make this possible: nothing is recompiled when vehicles enter or leave, and the same compiled program runs on CPU cores or GPUs. The
+price is that cost scales with slots, not with live vehicles (\cref{sec:scaling}). Every behavioural knob is a field of one \texttt{Behaviour}
+record that is itself batched, so $E$ copies can run $E$ different worlds in one compiled program; this is how every experiment below compares
+arms.
+
+\paragraph{Identity-keyed random numbers and exact forks.} Each vehicle receives a persistent identifier at its spawn attempt, and each
+per-vehicle uniform is a hash of (step seed, identifier, stream) rather than a draw indexed by slot (\cref{app:crn}). With
+\cref{prop:thin}, raising a mistake rate only adds events, and each world keeps its marginal law exactly. On 64 copies $\times$ 600\,s this
+raises the variance-reduction factor for the crash difference between 25\% AVs and none from 1.40 to 2.13, and for mean speed from 1.33 to 3.40.
+A \emph{fork} is a copy of the state pytree: $K$ branches of one moment are $K$ batched copies that differ only in what we change.
+
+\paragraph{A protocol, not only a codebase.} Every experiment follows one template. A hypothesis and a bar it must clear are written before
+the run, on a fresh random stream. Counts are compared with exact conditional Poisson tests or quasi-Poisson regression, multiple tests are
+corrected with Holm's method \citep{holm1979simple}, and the outcome is reported whether it passed or not. Each new mechanism is off by default
+and bit-identical when off, which a test checks, so stored results never silently change. The repository's test suite (about 370 tests) runs
+on a CPU.
+
+% =====================================================================================================================
+\section{Scaling from a laptop to accelerators}
+\label{sec:scaling}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/pdf/fig2_scaling.pdf}
+  \caption{\textbf{Throughput, and what it buys.} \textbf{(a)} Measured on a 4-core x86 CPU (JAX 0.12, Oakland, 25\% AVs, 30-s rollouts
+  after a 300-s warm-up, compilation excluded, median of 3). One XLA device saturates at $0.7\times10^{6}$ \vsps{}; sharding the copies over 4
+  host devices with \texttt{shard\_map} reaches $1.6\times10^{6}$. Driving the AVs with the learned policy costs about 40\%. The hatched band is a
+  bandwidth-roofline projection for one A100, \emph{not} a measurement. \textbf{(b)} \Cref{eq:crashes} turned into wall-clock time at a
+  calibrated crash rate of $6\times10^{-3}$ per vehicle-hour (unpaired).}
+  \label{fig:scaling}
+\end{figure}
+
+\Cref{fig:scaling}a reports throughput as the number of parallel area copies grows. A single XLA CPU device saturates at about 32 copies and
+$0.70\times10^{6}$ \vsps{}, because XLA's CPU backend parallelises a single program poorly. Laying the same copies over four host devices with
+one \texttt{shard\_map} gives $1.64\times10^{6}$ \vsps{} (722 simulated seconds per second for $\sim$450 vehicles per copy), 2.3$\times$ the best
+single-device number; this is the same line of code that spreads copies across GPUs. The cost of a step is set by the 1{,}024 vehicle slots, not
+by how many are occupied: across six cities with 193--448 live vehicles per copy, an 8-copy step costs 2.0--3.0\,ms (\cref{tab:cities}).
+
+\paragraph{Accelerators.} On one NVIDIA L4 the same PPO training phase ran in 93--100\,s against 195--203\,s on the CPU, and a latent-planner
+benchmark ran about 5$\times$ faster (\cref{app:scaling}). These runs used 8 copies, far below what a GPU needs to be busy. We have not measured
+raw simulator throughput on a large accelerator, so we report it only as a projection: the compiler reports 17.6\,MB of memory traffic per
+copy-step, and at 15--30\% of an A100's 2\,TB/s one card would sustain $1.7$--$3.4\times10^{4}$ area-steps/s, or $(7.6$--$15)\times10^{6}$ \vsps{}.
+A script that measures this on any device is released. \Cref{tab:sims} places these numbers next to other simulators, with what each step
+contains: log-replay simulators step far more agents per second because each step does far less.
+
+\paragraph{What throughput buys.} \Cref{fig:scaling}b turns \cref{eq:crashes} into minutes. On the 4-core CPU, a 1.5$\times$ change in crash
+rate is detectable in 4.9 minutes and a 1.25$\times$ change in 17. A 1.1$\times$ change takes 100 minutes unpaired, and about half that with
+identity-keyed pairing. Every experiment in this paper therefore runs on a CPU, most of them more than once.
+
+\begin{table}[t]
+  \caption{\textbf{Throughput is not comparable without what a step does.} Published figures, except \avw{} (measured here). Vehicle-steps/s
+  counts (vehicle, time step) pairs advanced per wall-clock second.}
+  \label{tab:sims}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lllll@{}}
+    \toprule
+    simulator & what a step contains & traffic & crashes & vehicle-steps/s \\
+    \midrule
+    CARLA & rendering + 3-D physics & scripted / autopilot & detected & $\sim10^{4}$ \\
+    MetaDrive & 3-D physics & scripted / replay & detected & $\sim3\times10^{3}$ \\
+    SUMO & car following, lane changing & demand model & none by design & $\sim10^{5}$ \\
+    GPUDrive (A100) & 2-D dynamics of logged agents & logs & detected & $2.3\times10^{6}$ \\
+    Waymax (GPU) & kinematic replay & logs & detected & $6.4\times10^{7}$ \\
+    \midrule
+    \avw{} (4 CPU cores) & whole-city traffic, junctions, pedestrians & generated & \textbf{calibrated} & $\mathbf{1.6\times10^{6}}$ \\
+    \avw{} (A100) & same & same & same & $\approx10^{7}$ (projected) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% =====================================================================================================================
+\section{What the counts mean}
+\label{sec:calib}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/pdf/fig3_calibration.pdf}
+  \caption{\textbf{Calibration, realism, and a dose--response.} \textbf{(a)} Crash shares by type: published junction-crash shares against the
+  fitted simulator. \textbf{(b)} The distribution gap between simulated traffic and 400 real Argoverse~2 scenes, step by step: what changes when
+  the tracker's noise is modelled and both sides are cleaned (sensor), the scene mix and density are matched (scene), and only then the drivers
+  are patched. \textbf{(c)} Pre-registered: crash-rate ratio against clear weather as human drivers' sight distance shrinks (all-human Oakland,
+  95\% exact intervals).}
+  \label{fig:calib}
+\end{figure}
+
+A fast counter of the wrong thing is useless. We test the world in four ways and report where it falls short.
+
+\paragraph{The absolute rate is not realistic, by design.} In all-human Oakland the calibrated rate is 4.7--7.7 crashes per 1{,}000
+vehicle-hours depending on demand; across 11 areas it ranges from 5.9 to 43 on dry roads (\cref{sec:factory}). Real roads are far safer: about six
+million police-reported crashes over about three trillion vehicle-miles a year in the United States \citep{nhtsa2023facts}, roughly two per million
+miles, or about 0.05 per 1{,}000 vehicle-hours at urban speeds. Unreported minor crashes raise the real figure by perhaps a factor of two
+\citep{blincoe2023cost}, and a simulated ``crash'' includes every low-speed contact. Even so, the simulator is one to two orders of magnitude riskier
+than real urban traffic. We do not claim that \avw{} predicts absolute crash rates. What we calibrate is the \emph{mix} of mechanisms and their
+response to controlled doses; whether relative effects survive a change of base rate is tested in \cref{sec:transport}.
+
+\paragraph{Crash mix.} Fitting the mistake rates reproduces the published rear-end, left-turn and sideswipe shares of junction crashes within
+4 points (\cref{fig:calib}a). Angle crashes are under-produced (10\% against 23\%), as are red-light runs. The rate responds in the expected
+directions to speed limits (rate $\propto$ limit$^{4.5}$, 95\% interval 3.4--5.7, close to the exponent of 4 that \citealt{nilsson2004power}
+reports for fatal crashes), to friction (a knee near 0.7, replicated on fresh streams) and to fog. It is not proportional to the scaled mistake
+rates: 30$\times$ the mistakes gives only 1.6$\times$ the crashes (elasticity 0.16), because most crashes come from gap acceptance and pedestrians.
+
+\paragraph{Sim-to-real.} Earlier comparisons with Argoverse~2 \citep{wilson2021argoverse2} said that the simulated drivers were far too gentle.
+A decomposition shows that much of that gap was the comparison, not the drivers (\cref{fig:calib}b). 18\% of real tracks contain speed jumps no car
+can make, and tracked speeds carry a correlated error of 0.29\,m/s. Pushing the simulator through a model of the real tracker drops the gap from
+2.47 to 1.43. Once both sides are cleaned, the remaining gap (2.25) cannot be removed by reweighting scenes or raising demand. It is behavioural:
+IDM's free-road term makes urban followers hang back, so headways under 0.8\,s are 25$\times$ too rare. Patching the drivers (IDM+
+\citep{schakel2010idmplus}, a headway table deconvolved through the simulator, harder launches and a smooth Ornstein--Uhlenbeck acceleration
+residual) brings the gap to 0.85, with tight following at 1.2$\times$ real (95\% 0.91--1.60) and hard braking at 0.9$\times$ (0.69--1.18). The
+residuals are real: a classifier still separates real from simulated vehicles (AUROC 0.95), mostly by jerk; time-to-collision under 2\,s is
+over-produced (2.7$\times$) while under 1\,s is under-produced (0.53$\times$); and replaying real logs with simulated drivers is still worse than
+constant velocity at 5\,s. The patch is available as a preset but off by default, so all stored results are unchanged; the experiments below use the
+stored, crash-mix-calibrated drivers unless stated.
+
+\paragraph{Dose--response.} Mechanisms should respond to a controlled dose. Limiting human drivers' sight raises crashes 3.3$\times$ at 40\,m
+(95\% interval 2.0--5.7, pre-registered) and 138$\times$ at 20\,m, almost entirely through pedestrian strikes, which is what stopping-distance
+arithmetic predicts. A follow-up predicted, and confirmed in a pre-registered test, that fog matters on fast streets only: 7.6$\times$ on
+56--64\,km/h links (4.3--14.7) and no measurable change on 40\,km/h links, where 40\,m of sight still lets a driver stop. Patchy ice is worse than the
+same mean friction spread evenly (RR 3.3, 2.2--5.2), with the extra crashes on the icy streets.
+
+% =====================================================================================================================
+\input{transport}
+
+% =====================================================================================================================
+\section{A rare-failure factory}
+\label{sec:factory}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/pdf/fig7_failures.pdf}
+  \caption{\textbf{A cross-city failure database from one command.} 11 city areas $\times$ dry and wet roads, calibrated human drivers and 25\%
+  rule-based AVs, 16 copies $\times$ 600\,s per cell: 21{,}543 vehicle-hours, 889 crash scenarios, 17 minutes on 4 CPU cores. \textbf{(a)} Crash
+  rate per city with exact 95\% intervals. Cities differ seven-fold under one behaviour model, so the spread comes from road geometry and control.
+  Wet roads raise the pooled rate 2.74$\times$ (2.36--3.19). \textbf{(b)} Crash types, pooled over cities.}
+  \label{fig:factory}
+\end{figure}
+
+A counting instrument produces, as a by-product, the thing real logs lack: many complete crashes. Each one is a fully observed event (every road user's
+state at every step, the map, the signal phases, the hidden driver traits) and its exposure is known. \avw{} turns this into a database with one
+command (\texttt{python -m avlab.failurelog --cities all --cond dry wet}, or \texttt{easy.failures(...)} in Python).
+
+\paragraph{Same world, same cut, same taxonomy.} Every city runs under identical settings. Every crash is cut to the window [crash $-$ 8\,s,
+crash $+$ 3\,s] at 10\,Hz with the crash at index 80, keeping every road user that comes within 60\,m and the map within 120\,m. The crash type is
+rebuilt per event from the simulator's crash masks and checked against the simulator's own counters (21 discrepancies in 904 events, 15 of them
+crashes too close to the start or end of a run to cut). Rates carry exposure and exact intervals, so cities and conditions can be compared.
+
+\paragraph{The first database.} 889 scenarios from 21{,}543 vehicle-hours, 260 of them involving an AV (\cref{fig:factory}). Dry-road rates run from 5.9
+per 1{,}000 vehicle-hours in the Chicago Loop to 43 in downtown Los Angeles; pedestrian strikes dominate Phoenix, Boston and Chicago, while left-turn
+and merge crashes dominate Paris and Pittsburgh's Downtown. Wet roads raise the point estimate in every city, significantly after Holm correction in 8 of 11. The
+cross-city differences are differences of geometry and inferred control under one behaviour model; they are not a ranking of real cities.
+
+\paragraph{Written for the tools people already use.} \Cref{tab:formats} lists the outputs. The point is that a scenario produced by \avw{} can be loaded,
+without new code, by a motion-forecasting pipeline, a planning benchmark, a scenario runner, or a raster model. Every format was checked with the target
+tool's own reader where one was available: all 889 scenarios parse strictly as Waymo \texttt{Scenario} protos, load through the official Argoverse~2
+API, pass MetaDrive's \texttt{ScenarioDescription} sanity check, and open in the official CommonRoad reader. The GPUDrive and OpenSCENARIO outputs follow
+the published schemas but were not executed in those tools, and \cref{tab:formats} says what each format loses (Waymo and GPUDrive keep their convention
+of 1\,s of history; lane boundaries are offsets of centre lines; stop signs are not exported).
+
+\begin{table}[t]
+  \caption{\textbf{Outputs of the failure factory and the integration layer.} ``Checked'' means the official reader or validator of the target tool
+  accepted every file tested.}
+  \label{tab:formats}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    output & consumers & window & checked by \\
+    \midrule
+    Waymo \texttt{Scenario} (JSON, TFRecord) & WOMD tooling, Waymax & 9.1\,s & strict proto parse (889/889) \\
+    Argoverse~2 parquet + map & AV2 forecasting & 11\,s & official \texttt{av2} API \\
+    ScenarioNet & MetaDrive, ScenarioNet & 11.1\,s & MetaDrive sanity check \\
+    CommonRoad XML & planning benchmarks & 11.1\,s & official \texttt{commonroad-io} \\
+    GPUDrive JSON & GPUDrive, Nocturne & 9.1\,s & schema of GPUDrive's converter \\
+    OpenSCENARIO 1.0 + OpenDRIVE & esmini, CARLA ScenarioRunner & 11.1\,s & well-formed XML \\
+    CARLA scene + replay script & CARLA & 11.1\,s & tested against an API stand-in \\
+    BEV raster & image and tensor models & 2\,Hz & tests \\
+    long table & pandas, Parquet, SQL & 11.1\,s & tests \\
+    \midrule
+    Gymnasium / PettingZoo env & SB3, CleanRL, RLlib & --- & \texttt{gymnasium} env checker \\
+    PyTorch / ONNX policy export & C++, ROS, TensorRT & --- & max output difference $10^{-7}$ \\
+    TCP software-in-the-loop & a stack in any language & --- & lockstep: 0 misses, 0.6\,ms p99 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Integration in the other direction.} External controllers can drive AVs inside the simulated city: a NumPy or PyTorch function becomes a policy
+through \texttt{jax.pure\_callback}; a Gymnasium environment drives one AV and a PettingZoo environment drives every AV; and a TCP bridge runs a
+controller in another process or on another machine, either in lockstep or against a real-time deadline with a fallback, through the same safety filter as
+any other AV. In lockstep with one controller over 30 simulated seconds, the bridge answered all 150 steps with a 99th-percentile round trip of 0.5\,ms,
+60$\times$ faster than real time.
+
+\paragraph{Why this matters.} Rare-failure data are usually mined from fleet logs, which contain few crashes and no counterfactuals, or produced by tilting
+a simulator until it fails, which loses the exposure. The factory gives both: the scenario and its denominator. Because the same command runs any
+OpenStreetMap extract, under any knob, with any AV policy, a team can produce failure scenarios for its own operating domain and policy in minutes and load
+them into the tools it already has.
+
+% =====================================================================================================================
+\section{Using the instrument}
+\label{sec:use}
+
+We report three uses: evaluation, learning, and falsification. Each was pre-registered (\cref{app:ledger}).
+
+\subsection{What counting reveals about benchmarks}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/pdf/fig4_evaluation.pdf}
+  \caption{\textbf{Two ways a leaderboard misleads.} \textbf{(a)} Three barrier-teacher PPO recipes were each trained twice (once on CPU, once on GPU) and
+  scored on all 18 AVBench scenarios. Each dot is one scenario's score change; blue dots lie within $\pm$5 points. \textbf{(b)} Over 15 drivers and 11 core
+  scenarios, the share of time a safety filter overrides the policy against the policy's crash rate with the filter switched off.}
+  \label{fig:eval}
+\end{figure}
+
+AVBench, the benchmark shipped with \avw{}, scores a driver on 18 scenarios (11 everyday, 7 long-tail incidents such as glare, dart-outs and black ice)
+with an aggregate score and 8 pass/fail checks per scenario.
+
+\paragraph{One training run is not a result.} We retrained three PPO recipes \citep{schulman2017ppo} with identical settings (\cref{fig:eval}a). The mean
+change was small ($-3.4$ points, 95\% interval $-13.1$ to $6.2$), but per scenario the standard deviation was 36 points and only 41\% of scenarios stayed
+within $\pm$5 (pre-registered bar: within 5 points; refuted). A scenario's score turns on whether a rare event happens in its run, so scores are nearly
+bimodal and any perturbation re-rolls them. Scoring the same policies on a CPU instead of a GPU moved individual scenarios by up to 75 points, while the
+mean over core scenarios moved by up to 8 and the top of the ranking survived. Nudging every car's speed by 1\,mm/s changes no score, so the drift is
+rare-event sampling rather than chaos in the dynamics. An evaluation built on rare events needs an interval on every number, which only seeds and
+exposure can supply.
+
+\paragraph{The filter's interventions predict hidden risk.} Many AV stacks wrap a learned planner in a rule-based safety layer, and the record then counts
+the pair. Across 165 driver--scenario pairs, the share of time the CBF overrode the policy predicts the policy's crash rate with the filter off: Spearman
+$\rho = 0.86$ (95\% 0.81--0.90; pre-registered bar 0.5; \cref{fig:eval}b). A filtered record can look spotless while the policy underneath crashes once per
+AV-hour. Intervention share can be read off a filtered fleet's logs without switching the filter off, which makes it a candidate deployment metric to test on
+real fleets.
+
+\paragraph{Checks and scores disagree.} The aggregate score and the pass/fail checks rank drivers similarly ($\rho=0.82$), but the top scorer (the rule-based
+AV, 77.2) passes 104 of 144 checks while a learned policy passes 123: the score rewards comfort and progress that the checks ignore.
+
+\subsection{Learning from exact interventions}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.62\textwidth]{../figures/pdf/fig5_critic.pdf}
+  \caption{\textbf{Correlation is not intervention.} Bad-outcome rate when a risk critic may override the policy at a given share of moments. The same network,
+  trained on exact forks (blue) or on the policy's log (orange); 138{,}879 held-out states.}
+  \label{fig:critic}
+\end{figure}
+
+Forks give a learner what logs cannot: outcomes under actions the policy did not take. A risk critic predicts whether a bad outcome (a crash, a near miss, or the
+AV moving more than 1\,m inside its barrier margin) follows within 4\,s, and overrides the policy with one of five actions when it predicts danger. Every 4\,s, 32
+copies of a high-risk Oakland were forked into 6 branches; in five, each AV took one of five actions for 2\,s (a Latin square over AVs so that neighbours did not
+all act alike), and the sixth was left alone as the log. This gives 421{,}245 training states with outcomes under all five interventions,
+$P(\text{bad}\mid o,\mathrm{do}(a))$ \citep{pearl2009causality}. The same ensemble trained only on the logged action learns the confounded $P(\text{bad}\mid o,a)$:
+the policy brakes hard precisely when danger is already unavoidable. At a 10\% override budget the interventional critic cut bad outcomes from 0.186\% to 0.054\%
+(an oracle that knows every branch reaches 0.019\%); the observational critic made them \emph{worse} (0.314\%), because it learned that braking predicts danger
+(\cref{fig:critic}). A companion paper develops this and related results (a CBF used as a teacher, which cuts a policy's unaided crash rate 15--23$\times$, and a
+negative result for latent world-model planning).
+
+\subsection{Mapping a failure region instead of searching it}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/pdf/fig6_falsify.pdf}
+  \caption{\textbf{A perception-latency budget, mapped exhaustively.} One shared set of 131{,}072 lane scenarios (leader braking and a cut-in, 7 parameters). A
+  failure is a crash that a reference driver with a 0.75-s reaction time avoids. \textbf{(a)} Failure rate against the delay of the AV's main view, with and
+  without a zero-delay short-range ``reflex'' sensor. \textbf{(b)} Failures with a CBF shield that reads the true gap, against none, on the same scenarios.}
+  \label{fig:falsify}
+\end{figure}
+
+Black-box safety validation searches a scenario space for failures \citep{corso2021survey,okelly2018scalable,feng2023dense}. A batched simulator changes the
+economics: \avw{}'s lane falsifier simulates 131{,}072 scenarios in about five seconds on the CPU, so a failure region can be mapped rather than sampled.
+
+For an AV whose view lags 2\,s behind the world (fused with a 10-m zero-delay sensor), a uniform map of 262{,}144 scenarios puts the failure region at 0.38\%
+(95\% 0.36--0.41\%), a single broad mode at high speed, short gap and fast cut-in. That explains a string of search results. Plain cross-entropy search
+\citep{rubinstein2004cem} found failures only when it happened to lock on (pre-registered, failed); restarts gave 2.4$\times$ random (1.5--3.6); a search guided
+by clusters of the map found 22.9$\times$ restart CEM's failures per 1{,}024 simulations (16.3--34.4, pre-registered). An importance-sampling estimator of a
+$10^{-6}$ failure probability was unbiased but no better than plain Monte Carlo. With one broad mode, exploitation wins.
+
+Sweeping the delay on one shared scenario set (\cref{fig:falsify}a), failures begin at a 0.56\,s delay (95\% 0.55--0.57), below the 0.75\,s reaction of the
+human reference; our pre-registered prediction of 0.60--0.90\,s failed, and at a 0.05-s control step the onset is 0.51\,s, so part of the number is
+discretisation. A 10-m reflex sensor cuts the 2.0-s failure rate from 11.0\% to 0.42\%. A CBF shield that caps acceleration using the true gap removes almost
+everything (\cref{fig:falsify}b): failures fall from 14{,}602 to 2 of 131{,}072, no new failures appear, and distance driven does not fall (ratio 1.007). This
+is an upper bound, since a shield fed the delayed view was not tested; it says that what matters for a safety layer is access to fresh state.
+
+% =====================================================================================================================
+\section{Limitations and threats to validity}
+\label{sec:limits}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{Synthetic world.} The absolute crash rate is one to two orders of magnitude above real roads (\cref{sec:calib}). Angle crashes and red-light runs
+  are under-produced, the patched drivers differ from real ones in jerk, and the stored drivers' near-miss tail is thinner than real traffic.
+  \item \textbf{Transport.} \Cref{sec:transport} tests two interventions on one ladder of worlds in one neighbourhood. It shows that relative effects \emph{can}
+  depend on the base rate, not that they always do.
+  \item \textbf{Geography.} Most experiments use one neighbourhood; policies trained there lose 19 points elsewhere (95\% 5--34). Cross-city differences in the
+  failure database come from geometry and inferred control under one behaviour model.
+  \item \textbf{Hardware.} Raw simulator throughput on a large accelerator is projected, not measured. Fixed shapes waste compute on empty slots. Floating-point
+  results differ between CPU and GPU, and rare-event scores amplify those differences (\cref{sec:use}).
+  \item \textbf{Formats.} Two export formats follow published schemas but were not run in their target tools; all exports drop lane markings, elevation and stop signs.
+  \item \textbf{Benchmarks.} The evaluation findings are about AVBench and its drivers; we expect but have not shown that they transfer to other benchmarks.
+\end{itemize}
+
+% =====================================================================================================================
+\section{Conclusion}
+
+Safety evaluation is counting, and \cref{eq:headline} says what a counting instrument needs: mechanisms tied to real data, throughput on ordinary hardware, and
+pairing that survives batching. \avw{} delivers these in one pure JAX function that runs from a laptop to an accelerator cluster, and turns the crashes it counts
+into a database that the tools of the field can read. Used with pre-registered tests, it shows that amplifying risk to save compute can change the answer, that
+single training runs do not rank policies, that filtered safety records hide risk that the filter's own activity reveals, and that failure regions can be mapped
+rather than searched.
+
+\section*{Broader impact statement}
+
+This work aims to make safety claims about automated driving harder to overstate, by making it cheap to count and to attach uncertainty to them. The main risk is
+misuse in the opposite direction: a simulator result, or a scenario from the failure database, presented as evidence about real-world safety. The paper, the
+software and every exported file state that results are properties of the simulator. The simulator contains no personal data; the real driving data used for
+comparison are public.
+
+\section*{Reproducibility statement}
+
+Every number comes from a result file in the repository, every figure is rebuilt from those files by one script, and every pre-registration is stored with its
+date. \Cref{app:repro} lists the entry points; all experiments run on a 4-core CPU.
+
+\bibliography{../refs}
+\bibliographystyle{tmlr}
+
+% =====================================================================================================================
+\newpage
+\appendix
+
+\section{The pre-registered record}
+\label{app:ledger}
+
+Each row was written as a hypothesis with a bar before its run, on a random stream not used before. Intervals are 95\%. Tests that \emph{failed} are listed with
+the same prominence as those that passed.
+
+\begin{center}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{5.6cm}p{7.6cm}l@{}}
+\toprule
+hypothesis & result & outcome \\
+\midrule
+H1: crash rate is proportional to the human mistake rate & elasticity 0.16 [0.01, 0.30]: 30$\times$ the mistakes, 1.6$\times$ the crashes & refuted \\
+H2: denser traffic is more dangerous per vehicle-hour & slope $-0.39$ [$-0.79$, 0.01]; per vehicle-km flat & refuted \\
+H3: wet roads (friction 0.6) raise crashes by $\ge$ 50\% & RR 1.88 [1.47, 2.42] (lower end just under the bar) & undecided \\
+H4: crashes fall linearly with AV share & no curvature detected; 100\% vs 0\% AVs RR 0.35 [0.14, 0.77] & undecided \\
+H5: everyday and long-tail skill are the same & Spearman 0.96 [0.82, 1.00] & survived \\
+H6: more checks passed means a higher score & top scorer passes 104 checks, best is 123 & refuted \\
+H7: retraining a recipe reproduces within 5 points & per-scenario SD 36; 41\% within 5 & refuted \\
+H8: policies transfer across neighbourhoods & $-18.8$ [$-33.6$, $-5.4$] points; Holm $p = 0.075$ & undecided \\
+H9: faster AVs crash more & Spearman 0.38 [0.23, 0.50] & survived \\
+H10: filter intervention share predicts unaided risk ($\rho>0.5$) & Spearman 0.86 [0.81, 0.90] & survived \\
+H11: fog hurts pedestrian detection more than vehicle detection & $-2$ [$-4$, $+1$] points & undecided \\
+\midrule
+The friction knee at 0.7 replicates on a fresh stream & extra slope 3.4 (SE 1.3), one-sided $p=0.004$, Holm 0.012 & passed \\
+Gap-cautious AVs crash less on ice (third stream, 3$\times$ copies) & 0.81$\times$ [0.58, 1.12]; estimate shrank on each new stream & failed \\
+The envelope rescues an AV with severe sensor noise & crashes 1842 $\to$ 3 (0.0014$\times$ [0.0003, 0.0041]) & passed \\
+A 1-s hold tracker fixes independent missed detections & 1293 $\to$ 2 (0.0014$\times$); bursty misses only to 0.56$\times$ & passed \\
+Forward prediction fixes a 1.0-s perception delay & 1832 $\to$ 41 crashes (0.019$\times$ [0.013, 0.026]) & passed \\
+Constant-acceleration prediction beats constant velocity at 2.0 s & RR 0.87 [0.73, 1.04], $p=0.11$ & failed \\
+Optimistic delayed views cause long-delay crashes & 18$\times$ the rate when the view is right [13.7, 24.4] & passed \\
+A phantom obstacle at the sight edge saves a blind AV & 2064 $\to$ 5 crashes at 8 m sight (0.0016$\times$) & passed \\
+In AV/human rear-ends the AV is usually the struck car & 17 of 34 (0.50 [0.32, 0.68]) & failed \\
+A 10-m zero-delay reflex rescues a 2.0-s delay & 272 $\to$ 7 crashes (RR 0.025 [0.010, 0.053]) & passed \\
+Bursty reflex misses hurt more than the perfect reflex & RR 3.58 [1.50, 9.79] & passed \\
+A track hold fixes bursty reflex dropouts & RR 0.93 [0.56, 1.58] & failed \\
+CEM finds more avoidable failures per run than random & median 2 vs 4, Wilcoxon $p=0.68$ & failed \\
+Restarts and a plateau-free score beat plain CEM & median 3 vs 1, $p=0.29$ & failed \\
+CEM with restarts beats random & 2.4$\times$ [1.5, 3.6], $p=0.024$ & passed \\
+Cross-entropy importance sampling beats Monte Carlo for $p_{\mathrm{fail}}$ & unbiased, but no variance gain & failed \\
+Cluster-guided search beats restart CEM & 22.9$\times$ [16.3, 34.4], $p=4\times10^{-6}$ & passed \\
+Failure onset lies in 0.60--0.90 s delay & 0.56 [0.55, 0.57] & failed \\
+The onset falls with a finer control step & 0.559 (0.2 s) vs 0.513 (0.05 s), disjoint intervals & passed \\
+Larger reflex ranges fail on a subset of smaller ones' failures & 5 of 8 range pairs testable; 3 lacked failures & not met \\
+40-m fog raises human crashes & RR 3.3 [2.0, 5.7], $p=7\times10^{-7}$ & passed \\
+Drivers who slow in fog crash less & 0.18$\times$ [0.08, 0.34] at 2.9\% speed cost & passed \\
+Fog on half the streets raises crashes there & 2.03$\times$ [1.28, 3.29]; no spill-over (0.81$\times$) & passed \\
+Fog matters on fast links, not slow ones & 7.58$\times$ [4.25, 14.7] vs 1.27$\times$; interaction 5.84$\times$, Holm $p=3.2\times10^{-4}$ & passed \\
+Patchy ice is worse than the same mean friction everywhere & RR 3.34 [2.20, 5.21], $p=4\times10^{-10}$ & passed \\
+Icy streets carry the patchy-ice crashes & 12.2$\times$ per vehicle-hour [5.4, 34.1] & passed \\
+A friction-aware barrier (proved sound in Lean 4) cuts AV crashes on ice & the barrier rarely binds; no measurable effect & failed \\
+%LEDGER_TRANSPORT
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Scaling details}
+\label{app:scaling}
+
+\begin{table}[h]
+  \caption{\textbf{Cost follows slots, not vehicles.} 8 copies sharded over 4 CPU devices, 1{,}024 slots per copy, 30-s rollouts after a 300-s warm-up.}
+  \label{tab:cities}
+  \centering
+  \small
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    area & live vehicles / copy & ms per 8-copy step & simulated s / s & vehicle-steps / s \\
+    \midrule
+    Oakland, Pittsburgh & 448 & 2.28 & 701 & $1.57\times10^{6}$ \\
+    Squirrel Hill, Pittsburgh & 302 & 3.00 & 534 & $0.81\times10^{6}$ \\
+    Downtown Pittsburgh & 193 & 2.11 & 759 & $0.73\times10^{6}$ \\
+    Midtown Manhattan & 225 & 2.57 & 623 & $0.70\times10^{6}$ \\
+    Chicago Loop & 303 & 2.71 & 591 & $0.89\times10^{6}$ \\
+    Central Boston & 231 & 2.02 & 790 & $0.91\times10^{6}$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+All runs: \texttt{python scripts/scaling\_bench.py} (results in \texttt{results/scaling/}), JAX 0.12.1 on a 4-core x86-64 container, no GPU. Single-device sweep
+(rule-based AVs): 902, 1{,}259, 1{,}105, 1{,}277, 1{,}473, 1{,}576, 1{,}497 and 1{,}239 area-steps/s at 1--128 copies. Four host devices: 3{,}612 area-steps/s at 4
+copies, 3{,}273 at 32 and 2{,}547 at 64. With the PPO policy in the loop: 556, 841 and 923 area-steps/s at 1, 8 and 32 copies. Compilation takes 5--170\,s and
+grows with the batch.
+
+\paragraph{Measured on one NVIDIA L4} (24\,GB, JAX 0.6.2, CUDA 12): a PPO barrier-teacher phase (100 updates, 8 copies) in 93--100\,s against 195--203\,s on the CPU; an
+AVBench scenario (3 policies $\times$ 3 modes, 8 copies $\times$ 180\,s) in 140--159\,s; a latent-planner benchmark in 104--107\,s against about 10 minutes on the CPU;
+9.5\,M counterfactual decisions in 975\,s; a 1.0\,M-parameter diffusion world model trained for 365{,}300 steps in 240\,s.
+
+\section{Identity-keyed common random numbers}
+\label{app:crn}
+
+Write the outcome of world $\theta$ on copy $\omega$ as $Y(\theta,\omega)$. The paired estimator of $\Delta = \mathbb{E}Y(\theta_1) - \mathbb{E}Y(\theta_0)$ from $n$
+copies has variance $(\sigma_0^2+\sigma_1^2-2\rho\sigma_0\sigma_1)/n$, and the variance-reduction factor is $R = (\sigma_0^2+\sigma_1^2)/\mathrm{Var}(Y_1-Y_0) = 1/(1-\rho)$
+when $\sigma_0=\sigma_1$. Each vehicle gets $\mathrm{uid} = \mathrm{tick}\cdot 24 + \mathrm{attempt}$, assigned at the spawn attempt so that a vehicle blocked in one world
+keeps its identity in the other, and every per-vehicle uniform is $U_{i,t,s} = 2^{-24}\lfloor h(h(\mathrm{uid}_i c_1 + s c_2 + 1) \oplus \mathrm{seed}_t)/2^{8}\rfloor$ with
+$h$ a 32-bit integer hash. The step seed depends only on the key chain, never on the world. Of the drivers distracted in a world with one distraction per 60\,s, the share
+also distracted in a world with one per 20\,s is 0.85 with identity keys against 0.42 with slot keys (perfect nesting is 1).
+
+\begin{center}
+\small
+\begin{tabular}{@{}llcc@{}}
+\toprule
+comparison & outcome & $R$, slot-keyed (seed-paired) & $R$, identity-keyed \\
+\midrule
+25\% AVs vs none & crashes & 1.40 & 2.13 \\
+ & mean speed & 1.33 & 3.40 \\
+ & red-light runs & 1.06 & 2.72 \\
+ & pedestrian crossings & 2.66 & 4.30 \\
+distraction $\times$2 & crashes & 1.11 & 1.31 \\
+ & mean speed & 1.50 & 2.53 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Reproducing the paper}
+\label{app:repro}
+
+Every figure is rebuilt by \texttt{python paper/figures/figures.py} and printed to vector PDF by \texttt{node paper/figures/render.js}. Entry points:
+\texttt{scripts/scaling\_bench.py} (\cref{fig:scaling}); \texttt{av-world realism run} and \texttt{python -m avlab.fog} (\cref{fig:calib});
+\texttt{python -m avlab.transport} (\cref{sec:transport}); \texttt{python -m avlab.failurelog --cities all --cond dry wet} and
+\texttt{python -m avlab.failure\_dataset} (\cref{fig:factory,tab:formats}); \texttt{examples/hypotheses.py} (H1--H11, \cref{fig:eval});
+\texttt{python -m nets.counterfactual} (\cref{fig:critic}); \texttt{python -m avlab.failmap}, \texttt{avlab.latbudget} and \texttt{avlab.shieldstack}
+(\cref{fig:falsify}). One-line versions of the main tools are in \texttt{av\_world.easy}: \texttt{easy.failures}, \texttt{easy.falsify}, \texttt{easy.paired},
+\texttt{easy.learned\_traffic} and \texttt{easy.simulate}. The daily log (\texttt{docs/DAILY.md}) holds each pre-registration with its date, its bar and its outcome.
+
+\end{document}

@@ -412,6 +412,99 @@ def fig6():
     save(f, "fig6_falsify")
 
 
+# ---------------------------------------------------------------- Figure 7: the cross-city failure database
+SHORT = {"austin": "Austin", "boston": "Boston", "chicago": "Chicago Loop", "downtown": "Pittsburgh Downtown", "los_angeles": "Los Angeles",
+         "new_york": "Midtown Manhattan", "oakland": "Pittsburgh Oakland", "paris": "Paris Op\u00e9ra", "phoenix": "Phoenix",
+         "san_francisco": "San Francisco SoMa", "squirrel_hill": "Pittsburgh Sq. Hill"}
+
+
+def fig7():
+    d = R("results/failures/rates.json")
+    rows = {(r["city"], r["condition"]): r for r in d["rates"]}
+    cities = sorted({c for c, _ in rows}, key=lambda c: rows[(c, "dry")]["per_1000_veh_h"])
+    W, H = FULL_W, 236
+    f = Fig(W, H)
+    # (a) rate per city, dry vs wet, exact 95 % intervals
+    pa = Panel(f, 112, 30, 250, 170, Log(2, 200, 0, 1), Lin(0, len(cities), 0, 1))
+    xt = [3, 10, 30, 100]
+    pa.grid(xticks=xt, xgrid=True, ygrid=False)
+    for i, c in enumerate(cities):
+        y = pa.y + pa.h * (len(cities) - i - 0.5) / len(cities)
+        for cond, col, dy in (("dry", BLUE, -2.6), ("wet", ORANGE, 2.6)):
+            r = rows[(c, cond)]
+            lo, hi = max(r["ci"][0], 2.05), min(r["ci"][1], 199)
+            f.line(pa.X(lo), y + dy, pa.X(hi), y + dy, stroke=col, width=1.3, opacity=0.55)
+            f.circle(pa.X(r["per_1000_veh_h"]), y + dy, 3.0, fill=col, stroke=SURF, width=1.0)
+        f.text(pa.x - 6, y + 3.2, SHORT.get(c, c), anchor="end", size=FS_TICK, fill=INK)
+    pa.axes(xticks=xt, yticks=[], xlab="crashes per 1,000 vehicle-hours (95 % exact interval)")
+    key(f, pa.x + 8, pa.y + 8, BLUE, "dry")
+    key(f, pa.x + 8, pa.y + 20, ORANGE, "wet (friction 0.5)")
+    pa.title("a", "Seven-fold spread across cities, and wet roads raise every one", dy=-14)
+    # (b) what kind of crash: pooled shares, dry vs wet
+    types = ["pedestrian", "rear-end", "merge", "left-turn", "angle", "bicycle"]
+    tot = {cond: {t: sum(rows[(c, cond)]["types"][t] for c in cities) for t in types} for cond in ("dry", "wet")}
+    n = {cond: sum(sum(rows[(c, cond)]["types"].values()) for c in cities) for cond in ("dry", "wet")}
+    pb = Panel(f, 478, 30, 150, 170, Lin(0, 0.6, 0, 1), Lin(0, len(types), 0, 1))
+    xt = [0, 0.2, 0.4, 0.6]
+    pb.grid(xticks=xt, xgrid=True, ygrid=False)
+    bh = 7.5
+    for i, t in enumerate(types):
+        y = pb.y + pb.h * (i + 0.5) / len(types)
+        for cond, col, dy in (("dry", BLUE, -bh - 1), ("wet", ORANGE, 1)):
+            v = tot[cond][t] / n[cond]
+            f.hbar(pb.X(0), y + dy, pb.X(v), bh, fill=col, r=2)
+            f.text(pb.X(v) + 3, y + dy + bh - 1, f"{100 * v:.0f}", size=FS_NOTE - 1, fill=INK2)
+        f.text(pb.x - 6, y + 3.2, t, anchor="end", size=FS_TICK, fill=INK)
+    pb.axes(xticks=xt, yticks=[], xfmt=lambda v: f"{100 * v:g} %", xlab=f"share (dry n = {n['dry']}, wet n = {n['wet']})")
+    pb.title("b", "What kind of crash", dy=-14)
+    save(f, "fig7_failures")
+
+# ---------------------------------------------------------------- Figure 8: does an amplified world give the same answer?
+def fig8():
+    d = R("results/transport/transport.json")
+    fr = sorted({float(k.split("/")[0]) for k in d["effects"]})
+    base = [d["base_rate_per_1000_vh"][str(f)] for f in fr]
+    W, H = FULL_W, 210
+    f = Fig(W, H)
+    lo_b, hi_b = min(base) / 1.6, max(base) * 1.6
+    rr_all = [v[k] for v in d["effects"].values() for k in ("lo", "hi") if 0 < v[k] < 1e3]
+    pa = Panel(f, 60, 34, 240, 130, Log(lo_b, hi_b, 0, 1), Log(max(min(rr_all) / 1.2, 0.3), max(rr_all) * 1.2, 0, 1))
+    yt = [t for t in (0.5, 1, 2, 3, 5, 10, 20) if pa.ys.d0 <= t <= pa.ys.d1]
+    xt = [t for t in (1, 3, 10, 30, 100, 300, 1000, 3000) if lo_b <= t <= hi_b]
+    pa.grid(yticks=yt)
+    f.line(pa.x, pa.Y(1), pa.x + pa.w, pa.Y(1), stroke=INK3, width=1.0, dash="3 3")
+    for arm, col, dx in (("fog", BLUE, -0.03), ("speed", ORANGE, 0.03)):
+        xs, ys = [], []
+        for f_, b in zip(fr, base):
+            e = d["effects"][f"{f_}/{arm}"]
+            x = b * 10 ** dx
+            lo, hi = max(e["lo"], pa.ys.d0), min(e["hi"], pa.ys.d1)
+            f.line(pa.X(x), pa.Y(lo), pa.X(x), pa.Y(hi), stroke=col, width=1.3, opacity=0.55)
+            xs.append(x); ys.append(e["RR"])
+        pts = p_ = pa.series(xs, ys, color=col, r=3.0, width=1.6)
+        f.text(pts[-1][0] + 6, pts[-1][1] + 3, "fog, 40 m sight" if arm == "fog" else "desired speed \u00d71.25", size=FS_NOTE, fill=INK, weight=600)
+    pa.axes(xticks=xt, yticks=yt, yfmt=lambda v: f"{v:g}\u00d7", xlab="base crash rate of the world (per 1,000 vehicle-hours)",
+            ylab="rate ratio (95 % exact)", ylab_dx=36)
+    for f_, b in zip(fr, base):
+        f.text(pa.X(b), pa.y + pa.h + 38, f"f = {f_:g}", size=FS_NOTE - 1, fill=INK3, anchor="middle")
+    pa.title("a", "The same intervention, measured in riskier worlds", dy=-16)
+    # (b) excess crashes per 1,000 vehicle-hours
+    ex = [d["effects"][f"{f_}/{a}"]["excess_per_1000_vh"] for f_ in fr for a in ("fog", "speed")]
+    pb = Panel(f, 420, 34, 210, 130, Log(lo_b, hi_b, 0, 1), Log(max(min(e for e in ex if e > 0) / 2, 0.3), max(ex) * 2, 0, 1))
+    yt2 = [t for t in (1, 3, 10, 30, 100, 300, 1000) if pb.ys.d0 <= t <= pb.ys.d1]
+    pb.grid(yticks=yt2)
+    for arm, col in (("fog", BLUE), ("speed", ORANGE)):
+        xs, ys = [], []
+        for f_, b in zip(fr, base):
+            v = d["effects"][f"{f_}/{arm}"]["excess_per_1000_vh"]
+            if v > 0:
+                xs.append(b); ys.append(v)
+        pb.series(xs, ys, color=col, r=3.0, width=1.6)
+    pb.axes(xticks=xt, yticks=yt2, xlab="base crash rate (per 1,000 vehicle-hours)", ylab="extra crashes / 1,000 veh-h", ylab_dx=34)
+    pb.title("b", "Extra crashes the intervention adds", dy=-16)
+    save(f, "fig8_transport")
+
+
 if __name__ == "__main__":
     for fn in sys.argv[1:] or ["fig1", "fig2", "fig3", "fig4", "fig5", "fig6"]:
         globals()[fn]()
