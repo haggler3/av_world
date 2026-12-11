@@ -1,0 +1,27 @@
+{
+ "info": {
+  "platform": "cpu",
+  "device_kind": "cpu",
+  "n_devices": 4,
+  "jax": "0.12.1",
+  "cpu_count": 4,
+  "machine": "x86_64",
+  "area": "squirrel_hill",
+  "steps": 150,
+  "p_av": 0.25,
+  "policy": "rule",
+  "shard": true
+ },
+ "rows": [
+  {
+   "copies": 8,
+   "s_per_rollout": 0.4493,
+   "compile_plus_first_s": 7.4,
+   "area_steps_per_s": 2670.671463777717,
+   "sim_s_per_s": 534.1342927555434,
+   "vehicles_per_copy": 301.75,
+   "vehicle_steps_per_s": 805875.1141949261,
+   "ms_per_step": 2.9955013593037925
+  }
+ ]
+}

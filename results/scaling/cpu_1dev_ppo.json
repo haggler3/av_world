@@ -1,0 +1,47 @@
+{
+ "info": {
+  "platform": "cpu",
+  "device_kind": "cpu",
+  "n_devices": 1,
+  "jax": "0.12.1",
+  "cpu_count": 4,
+  "machine": "x86_64",
+  "area": "oakland",
+  "steps": 150,
+  "p_av": 0.25,
+  "policy": "ppo",
+  "shard": false
+ },
+ "rows": [
+  {
+   "copies": 1,
+   "s_per_rollout": 0.2697,
+   "compile_plus_first_s": 7.23,
+   "area_steps_per_s": 556.1129540795897,
+   "sim_s_per_s": 111.22259081591794,
+   "vehicles_per_copy": 471.0,
+   "vehicle_steps_per_s": 261929.20137148676,
+   "ms_per_step": 1.7981958389282227
+  },
+  {
+   "copies": 8,
+   "s_per_rollout": 1.4269,
+   "compile_plus_first_s": 10.51,
+   "area_steps_per_s": 840.9834422081333,
+   "sim_s_per_s": 168.19668844162666,
+   "vehicles_per_copy": 447.8333333333333,
+   "vehicle_steps_per_s": 376620.41820220905,
+   "ms_per_step": 9.512672424316406
+  },
+  {
+   "copies": 32,
+   "s_per_rollout": 5.1987,
+   "compile_plus_first_s": 41.2,
+   "area_steps_per_s": 923.3133481276321,
+   "sim_s_per_s": 184.66266962552643,
+   "vehicles_per_copy": 443.34375,
+   "vehicle_steps_per_s": 409345.2021839599,
+   "ms_per_step": 34.657789866129555
+  }
+ ]
+}
