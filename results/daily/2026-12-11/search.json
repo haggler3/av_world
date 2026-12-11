@@ -1,0 +1,159 @@
+{
+ "date": "2026-12-11",
+ "rule": "Q = U*R*p/sqrt(b+e); select argmax Q + 1.2 p_norm sqrt(N)/(1+n), 3 rounds",
+ "candidates": [
+  {
+   "id": 1,
+   "idea": "avlab.linkmask: masks by speed class / length-matched, + pre-registered fast-vs-40 km/h fog test",
+   "b": 10,
+   "e": 15,
+   "p": 0.7,
+   "U": 4,
+   "R": 4,
+   "n": 2,
+   "probe": "grep: link_v exists; Oakland has 16 links > 45 km/h (1676 m) and 606 at 40 km/h; seed-10 clear arm has 13 crashes on fast links -> H1 power ~0.9",
+   "Q": 2.24,
+   "kept": true
+  },
+  {
+   "id": 2,
+   "idea": "drivers on clear links see into the bank (sight from the leader's link too), default-off xnet field",
+   "b": 25,
+   "e": 15,
+   "p": 0.45,
+   "U": 3,
+   "R": 3,
+   "n": 1,
+   "probe": "grep xnet/sim.py:475: leader link not at hand in the gap code; needs a gather + regression + speed check",
+   "Q": 0.64,
+   "kept": false,
+   "why": "build time and xnet risk too high for one hour"
+  },
+  {
+   "id": 3,
+   "idea": "sight at junction gap acceptance (cross traffic)",
+   "b": 35,
+   "e": 15,
+   "p": 0.35,
+   "U": 4,
+   "R": 3,
+   "n": 0,
+   "Q": 0.59,
+   "kept": false,
+   "why": "b+e > 40"
+  },
+  {
+   "id": 4,
+   "idea": "speed regression test that fails at > 5 % slower (backlog 5)",
+   "b": 10,
+   "e": 5,
+   "p": 0.4,
+   "U": 3,
+   "R": 2,
+   "n": 1,
+   "probe": "needs a stored baseline per machine; flaky on shared CPU",
+   "Q": 0.62,
+   "kept": false,
+   "why": "timing noise on a shared 4-core box (earlier pairs ranged 0.98-1.09)"
+  },
+  {
+   "id": 5,
+   "idea": "fog banks + fog_adapt: does adaptation erase the fast-link excess",
+   "b": 5,
+   "e": 15,
+   "p": 0.6,
+   "U": 2,
+   "R": 3,
+   "n": 0,
+   "Q": 0.8,
+   "kept": false,
+   "why": "re-run of existing tools; tomorrow, using today's masks"
+  },
+  {
+   "id": 6,
+   "idea": "re-split 2026-12-08 uniform-fog crashes by link speed",
+   "b": 5,
+   "e": 2,
+   "p": 0.5,
+   "U": 1,
+   "R": 2,
+   "n": 0,
+   "Q": 0.38,
+   "kept": false,
+   "why": "no new capability; crash log not saved for that run"
+  },
+  {
+   "id": 7,
+   "idea": "half-AV city in a fog bank",
+   "b": 5,
+   "e": 15,
+   "p": 0.5,
+   "U": 2,
+   "R": 3,
+   "n": 0,
+   "Q": 0.67,
+   "kept": false,
+   "why": "re-run of existing tools"
+  },
+  {
+   "id": 8,
+   "idea": "seeds with intervals on every AVBench row",
+   "b": 10,
+   "e": 45,
+   "p": 0.6,
+   "U": 4,
+   "R": 3,
+   "n": 0,
+   "Q": 0.97,
+   "kept": false,
+   "why": "b+e > 40"
+  },
+  {
+   "id": 9,
+   "idea": "other party of each crash in avlab.crashlog",
+   "b": 30,
+   "e": 5,
+   "p": 0.4,
+   "U": 4,
+   "R": 2,
+   "n": 0,
+   "Q": 0.54,
+   "kept": false,
+   "why": "needs step(diag) internals; too long"
+  },
+  {
+   "id": 10,
+   "idea": "per-driver fog compliance c ~ Beta (default-off xnet)",
+   "b": 20,
+   "e": 15,
+   "p": 0.5,
+   "U": 3,
+   "R": 3,
+   "n": 0,
+   "Q": 0.76,
+   "kept": false,
+   "why": "lower Q; xnet change with regression + speed check"
+  }
+ ],
+ "rounds": [
+  {
+   "round": 1,
+   "pick": 1,
+   "probe": "link speed histogram (16 fast links, 1676 m)"
+  },
+  {
+   "round": 2,
+   "pick": 2,
+   "probe": "grep of xnet/sim.py sight code: driver's own link only; leader link would need a new gather -> p down 0.55 -> 0.45"
+  },
+  {
+   "round": 3,
+   "pick": 1,
+   "probe": "re-split seed-10 clear arm: 13 fast-link crashes, 14 on the 40 km/h mask -> power ok; child: test interaction and out-of-sample fast links as secondaries"
+  }
+ ],
+ "kept": 1,
+ "N_total": 4,
+ "outcome": "kept 1: H1 RR(fast) 7.58 (4.25-14.7) p 5.5e-18; S1 interaction 5.84 (2.29-14.9) p 3.2e-4; S2 new fast links 8.72 (3.49-28.1) p 3.0e-9; both Holm reject",
+ "prior_art": "Virginia Transportation Research Council report 17-R4 (speeds above safe speed for sight distance in fog)"
+}

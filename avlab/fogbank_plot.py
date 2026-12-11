@@ -104,7 +104,8 @@ def figure(path="results/fogbank/fogbank.json", out="docs/img/fogbank.png"):
     print("wrote", out)
 
 
-def gif(out="docs/img/fogbank.gif", sight=40.0, seconds=30.0, seed=10, copy=102, t_crash=206.2, E=192, r=40.0):
+def gif(out="docs/img/fogbank.gif", sight=40.0, seconds=30.0, seed=10, copy=102, t_crash=206.2, E=192, r=40.0, mask=None,
+        title="Fog on half the streets: same city, same seed", fallback_link=448):
     """Replay copy `copy` of the 2026-12-10 run (its random key is split(PRNGKey(seed), E)[copy]) from 20 s before the
     crash at t_crash, once in the fog bank and once in a clear city with the same key. No rerouting, as in the run."""
     import jax
@@ -113,7 +114,7 @@ def gif(out="docs/img/fogbank.gif", sight=40.0, seconds=30.0, seed=10, copy=102,
     from xnet import render as R
     from xnet import sim as X
     net, geo, info = NW.build("oakland")
-    mask = X.patch_links(net, 0.5, seed=0)
+    mask = X.patch_links(net, 0.5, seed=0) if mask is None else np.asarray(mask, bool)
     netf = dict(net) | {"link_fog": mask}
     frames = {}
     for arm in ("clear", "bank"):
@@ -134,7 +135,7 @@ def gif(out="docs/img/fogbank.gif", sight=40.0, seconds=30.0, seed=10, copy=102,
         x, y, _ = tracks.pose(s1.trk[[k]], s1.s[[k]], s1.length[[k]])
         centre = np.array([x[0], y[0]])
     else:
-        centre = np.asarray(geo.link_pts[448])[-1]  # the Fifth Avenue crossing where most fog-bank strikes happened
+        centre = np.asarray(geo.link_pts[fallback_link])[-1]  # the Fifth Avenue crossing where most fog-bank strikes happened
     mp, heads = R.Map(net, geo, info), R.signal_heads(net, geo)
     fig, axs = plt.subplots(1, 2, figsize=(10.4, 6.0), facecolor=BG)
     fig.subplots_adjust(0.01, 0.07, 0.99, 0.84, wspace=0.03)
@@ -156,7 +157,7 @@ def gif(out="docs/img/fogbank.gif", sight=40.0, seconds=30.0, seed=10, copy=102,
                      color=COL[arm], fontsize=11, weight="bold")
         huds.append(ax.text(0.02, 0.02, "", transform=ax.transAxes, color=FG, fontsize=9,
                             bbox=dict(facecolor=BG, alpha=0.75, edgecolor="none")))
-    fig.text(0.01, 0.955, "Fog on half the streets: same city, same seed", color=FG, fontsize=13, weight="bold")
+    fig.text(0.01, 0.955, title, color=FG, fontsize=13, weight="bold")
     fig.text(0.01, 0.905, f"copy {copy} of the {E // 2}-copy run replayed from 20 s before a crash on a fogged street; counters are "
              "city-wide since the clip began; 4x real time", color=MUTED, fontsize=8.5)
     fig.text(0.01, 0.015, "pastel: cars   green: cyclist   pink dots: pedestrians   red outline: crash   grey haze: fogged street",

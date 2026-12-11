@@ -42,7 +42,8 @@ def split_counts(ev_link, ev_copy, expo, mask, arm_of_copy):
     return out
 
 
-def run(copies=96, share=0.5, sight=40.0, seconds=600.0, warm_s=120.0, seed=10, mask_seed=0):
+def run(copies=96, share=0.5, sight=40.0, seconds=600.0, warm_s=120.0, seed=10, mask_seed=0, mask=None):
+    """Clear arm and bank arm. mask: optional [L] bool fog mask (e.g. from avlab.linkmask); default patch_links(share, mask_seed)."""
     import jax
     import jax.numpy as jnp
     from avlab import crashlog as CL
@@ -50,7 +51,7 @@ def run(copies=96, share=0.5, sight=40.0, seconds=600.0, warm_s=120.0, seed=10, 
     from xnet import network as NW
     from xnet import sim as X
     net, geo, _ = NW.build("oakland")
-    mask = X.patch_links(net, share, seed=mask_seed)
+    mask = X.patch_links(net, share, seed=mask_seed) if mask is None else np.asarray(mask, bool)
     J, nh = X.to_jnp(net), jnp.asarray(net["nh"])
     J["link_fog"] = jnp.asarray(mask)
     arms = ["clear"] * copies + ["bank"] * copies

@@ -14,7 +14,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 3. **Visibility (rain, night)**: a per-copy sight distance that limits what drivers and AVs observe. AV half done 2026-11-23
    (`avlab.visibility`, the AV's leader is hidden beyond sight, optional phantom obstacle at the sight edge; no `xnet/` change).
    Human half done 2026-12-08 (`Behaviour.sight`, default off: leader, stop line / signal, crosswalk and parked van hidden
-   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`). Still open: sight at junction gap acceptance (cross traffic), a driver on a clear link seeing into a bank.
+   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Still open: sight at junction gap acceptance (cross traffic), a driver on a clear link seeing into a bank.
 4. ~~**AV sensor noise**~~ (done 2026-11-20, second run: `avlab.sensornoise`, range / speed error and missed detections on the leader,
    per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
@@ -24,6 +24,10 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
 
 ## What to try next (running list)
+
+0000000. **Fog on fast streets** (2026-12-11): pre-registered, fog raised crashes 7.58x (4.25 to 14.7) on 56-64 km/h links
+   and 1.27x (0.55 to 2.96) on 40 km/h links. Next: the same masks with `fog_adapt`; a city with more fast links to separate
+   speed from corridor (Fifth Avenue carries most of it); raise the limit on a matched set of 40 km/h links (`avlab.linkmask`).
 
 000000. **Fog banks** (2026-12-10): fog on half the streets doubled crashes on those streets (2.03x, 1.28 to 3.29), and
    post hoc almost all of it was on 56 to 64 km/h links (4.64x) with none on 40 km/h links (0.70x). Next: a pre-registered
@@ -123,6 +127,52 @@ Changes that add a capability. Several earlier ideas were dropped because one of
     with the envelope; replace the reaction-time reference by the fuzzy safety model of R157 and check the label agreement.
 
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
+
+---
+
+## 2026-12-11 - Link masks by rule, and fog on fast streets
+
+**What changed.** New `avlab/linkmask.py`: link masks chosen by rule (`pool` by speed limit, `sample` random links up to a
+length, `matched` a disjoint set with k times another set's length, `describe`). Any mask goes into the jnp network as
+`J["link_fog"]` or `J["link_patch"]`. `avlab.fogbank.run` takes `mask=` and `avlab.fogbank_plot.gif` takes `mask=` and a
+title (defaults unchanged). New `avlab/fogspeed.py` (the experiment, with an exact interaction test), `avlab/fogspeed_plot.py`,
+`tests/test_linkmask.py` (4 tests), `docs/img/fogspeed.png`, `docs/img/fogspeed.gif`, `results/fogspeed/fogspeed.json`,
+`results/daily/2026-12-11/` (search and predictions). No `xnet/` change.
+**Why.** Yesterday's speed split was post hoc. Field data agree in direction: at fog-prone sites in Virginia observed speeds
+were above the safe speed for the sight distance in every low-visibility condition, often by more than 20 mph (Virginia
+Transportation Research Council report 17-R4).
+**How it works.** Let $F_f$ be every link with a limit above 45 km/h, $F_s$ a random set of 40 km/h links with 11 times
+$F_f$'s length, $k$ crash events and $t$ vehicle-hours.
+```
+Ff = linkmask.pool(oakland, 45, inf)                         # 16 links, 56 and 64 km/h, 1676 m
+Fs = linkmask.matched(oakland, Ff, pool(0, 45), seed 1, k=11) # 158 links at 40 km/h, 18425 m
+J["link_fog"] = Ff | Fs; arms clear (sight 0) and bank (sight 40 m), 96 copies each, seed 11, 120 s + 600 s, avlab.crashlog
+RR(R) = (k_bank(R)/t_bank(R)) / (k_clear(R)/t_clear(R)); exact conditional Poisson test
+RRR = RR(Ff) / RR(Fs); test: Fisher's noncentral hypergeometric on [[kb_f, kc_f], [kb_s, kc_s]] at the exposure odds ratio
+```
+**Experiment** (`results/daily/2026-12-11/predictions.md`, written before the run; the 2026-12-10 clear arm, re-split by
+today's regions, was seen). H1: $\mathrm{RR}(F_f) > 1$, two-sided $p < 0.05$; expected 3, about 13 clear crashes on $F_f$,
+power about 0.93. Secondary (Holm over 2): S1 $\mathrm{RRR} > 1$ (power about 0.7); S2 RR > 1 on the 10 fast links that
+were not fogged on 2026-12-10.
+**Result** (`results/fogspeed/fogspeed.json`).
+
+| streets | clear: crashes / veh-h | bank: crashes / veh-h | RR (95 %) | p |
+|---|---|---|---|---|
+| 56-64 km/h, fogged (H1) | 13 / 596 | 106 / 641 | 7.58 (4.25 to 14.7) | 5.5e-18 |
+| 10 fast links new to the bank (S2) | 5 / 234 | 48 / 258 | 8.72 (3.49 to 28.1) | 3.0e-9, Holm yes |
+| 40 km/h, fogged | 12 / 1605 | 15 / 1585 | 1.27 (0.55 to 2.96) | 0.57 |
+| 40 km/h, clear | 15 / 5250 | 21 / 5295 | 1.39 (0.68 to 2.89) | 0.41 |
+| interaction, fast / 40 km/h (S1) | | | 5.84 (2.29 to 14.9) | 3.2e-4, Holm yes |
+
+Success: H1 meets its bar and both secondaries reject after Holm. Fog at 40 m sight raised the crash rate on fast links
+7.6-fold and changed nothing measurable on 40 km/h links, and the effect holds on fast links outside yesterday's bank. On
+fogged streets the bank arm had 97 pedestrian strikes against 11 clear; mean speed 15.80 vs 16.01 km/h.
+**Limits.** Oakland has only 16 fast links, on few corridors (link 448 on Fifth Avenue alone had 32 bank crashes), so "fast"
+and "these corridors" are not separated. The interaction interval is a Woolf interval with a 0.5 correction, not exact.
+**Next.** Fog on fast links with `fog_adapt` (does adaptation remove the 7.6x?); a city with more fast links (Boston,
+Chicago) to separate speed from corridor; a 56 km/h limit on a set of 40 km/h links to test speed as the cause.
+GIF: `docs/img/fogspeed.gif` (copy 191 replayed from 20 s before a crash on a fogged fast link; same key in a clear city,
+no crash). Figure: `docs/img/fogspeed.png`.
 
 ---
 
