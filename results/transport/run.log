@@ -4,3 +4,6 @@ f 0.0 speed crashes   113 veh-h    7270 rate/1000h    15.5
 f 0.1 none  crashes   295 veh-h    2550 rate/1000h   115.7
 f 0.1 fog   crashes   385 veh-h    2549 rate/1000h   151.1
 f 0.1 speed crashes   367 veh-h    2474 rate/1000h   148.4
+f 0.3 none  crashes   892 veh-h    2609 rate/1000h   341.9
+f 0.3 fog   crashes  1045 veh-h    2614 rate/1000h   399.8
+f 0.3 speed crashes  1037 veh-h    2592 rate/1000h   400.0
