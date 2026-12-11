@@ -247,6 +247,7 @@ impact over the effort of a follow-up.
 | [docs/WORLD_MODEL_UPGRADES.md](docs/WORLD_MODEL_UPGRADES.md) | ten world-model ideas from the literature, seven built and measured: CRN, conservative imagination, agent tokens, learned humans, multi-step loss, SIGReg, terminal value |
 | [docs/EASY.md](docs/EASY.md) | easy mode for beginners (`av_world.easy`) and compatibility with Gymnasium, PettingZoo, SB3, PyTorch, ONNX, pandas, CARLA, OpenUSD |
 | [docs/DAILY.md](docs/DAILY.md) | the daily research log: each day's ideas, pseudocode, results and a running what-to-try-next list (latest, 2026-12-11: link masks by rule, fog on fast streets) |
+| [docs/DAILY.md](docs/DAILY.md) | the daily research log: each day's ideas, pseudocode, results and a running what-to-try-next list (latest, 2026-11-21: AV perception with memory, bursty misses and a tracker) |
 | [docs/RESULTS_INDEX.md](docs/RESULTS_INDEX.md) | every tracked `results/` directory, the docs and code that use it, orphans and broken links (`python -m avlab.resultsindex`) |
 | [docs/DAILY.md](docs/DAILY.md) | the daily log: 2026-11-02 world-model exposure bias (training on its own rollouts cuts 3 s drift by 24 %), the butterfly effect (a nudge of 1 mm vanishes, 10 cm changes the day) and how long you must watch a car to tell it is an AV (3 s: AUC 0.63, 60 s: 0.80) |
 | [docs/DAILY.md](docs/DAILY.md) | the daily research log: each day's ideas, pseudocode, results and a running what-to-try-next list (latest: do AVs soften the speed-limit effect? no measurable difference) |
