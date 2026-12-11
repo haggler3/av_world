@@ -65,6 +65,48 @@ result: `python -m avlab.barrierfriction_plot --no-gif` draws the picture, and `
 formulas against the code. To re-check the proofs yourself: install Lean 4.25.0, then `cd formal && lake exe cache get && lake build`
 (see [formal/README.md](../formal/README.md)).
 
+## New in December 2026: a failure database, a falsifier, paired worlds and learned traffic in one line each
+
+The merged branches added four research tools. Each is now one call in `av_world.easy`, with defaults that reproduce the
+numbers in [the paper](../paper/main.pdf) and the linked docs. Times are for a 4-core laptop CPU.
+
+```python
+from av_world import easy
+
+# 1. A rare-failure database: every crash cut into an 11 s, 10 Hz scenario, written in the formats other tools read.
+df = easy.failures(cities=["oakland", "chicago"], conditions=["dry", "wet"], minutes=10,
+                   formats=["waymo", "av2", "scenarionet", "commonroad", "openscenario", "table"], out="data/my_failures")
+df.groupby(["city", "condition", "type"]).size()            # one row per scenario: type, impact speed, AV involved, ...
+# formats="all" adds gpudrive, carla, bev; cities="all" runs the 11 bundled areas (~17 min). Details: docs/FAILURE_LOGS.md
+
+# 2. Falsify an AV with a perception delay: 7-parameter lane scenarios (leader braking + a cut-in), seconds per 65k scenarios.
+r = easy.falsify(delay_s=2.0, reflex_m=10.0)                  # failure = a crash a reference human driver avoids
+r["rate"], r["rate_ci95"], r["modes"], r["worst"]             # rate, Wilson interval, k-means failure modes, worst cases
+easy.falsify(delay_s=2.0, shield="cbf")["failures"]           # the barrier shield: ~0 left. Details: docs/LONG_TAIL_METHODS.md
+
+# 3. Compare two worlds with common random numbers: each vehicle keeps its dice in both, so differences are less noisy.
+easy.paired({}, {"p_av": 0.5}, city="oakland", minutes=5)     # B - A per outcome, 95 % interval, variance ratio bought
+
+# 4. Learned traffic: every human driver replaced by the next-acceleration token model (trained with one DAgger round).
+easy.learned_traffic("oakland", minutes=5)                    # speed, crashes, trips, and a WOSAC-style realism score
+
+# Weather is a knob: fog (sight distance in metres, drivers who adapt to it) and wet roads (friction) go to any call.
+easy.simulate("oakland", minutes=5, sight=40, fog_adapt=1, friction=0.5).summary()
+```
+
+What each returns, and where the full method lives:
+
+| Call | Returns | Method, tests, results |
+|---|---|---|
+| `easy.failures` | DataFrame, one row per scenario; files under `out/<format>/` | `avlab.failurelog`, `avlab.failure_export`, docs/FAILURE_LOGS.md |
+| `easy.falsify` | dict: rate, interval, modes, worst cases (physical units) | `avlab.falsify`, `avlab.failmap`, `avlab.reflex`, `avlab.shieldstack` |
+| `easy.paired` | DataFrame: A, B, B - A, 95 % interval, variance ratio | `avlab.paired`, `xnet.sim.Behaviour.crn`, results/crn |
+| `easy.learned_traffic` | dict: speed, crashes per 1,000 veh-h, trips, realism | `dwm.simagents`, results/simagents |
+
+Also merged and usable directly (no wrapper yet): the latency budget (`python -m avlab.latbudget`: at what perception delay
+failures start), the stacked shield comparison (`python -m avlab.shieldstack`), the crash log's partner fields
+(`avlab.crashlog`: who hit whom, both speeds), and the world-model planners (`wmplan/README.md`).
+
 ## `av_world.easy`
 
 | function | what it does | time (4-core CPU) |

@@ -543,3 +543,99 @@ class _Realism:
 
 realism = _Realism()
 
+
+
+# ------------------------------------------------------------------------------------------------- December 2026 additions
+def failures(cities=("oakland",), conditions=("dry",), minutes=10.0, copies=16, formats=("waymo", "av2", "table"),
+             out="data/failures_easy", max_per_city=None, warm_minutes=2.0):
+    """A rare-failure database in one call: simulate each city under each condition ("dry", "wet") with calibrated human
+    drivers and 25 % rule-based AVs, cut every crash into an 11 s, 10 Hz scenario (8 s before, 3 s after), and write each one
+    in `formats` (any of waymo, av2, scenarionet, gpudrive, commonroad, openscenario, carla, bev, table; "all" for every one).
+    Returns a pandas DataFrame with one row per scenario (city, condition, type, impact speed, AV involved, ...).
+    Full dataset settings and validation: docs/FAILURE_LOGS.md (11 cities x 2 conditions ~ 17 min on 4 CPU cores)."""
+    import glob
+
+    import pandas as pd
+    from avlab import failure_export as FX
+    from avlab import failurelog as FL
+    if formats == "all":
+        formats = FX.FORMATS
+    cities = FL.all_cities() if cities == "all" else list(cities)
+    root = os.path.join(out, "canonical")
+    FL.collect(cities, list(conditions), root=root, E=copies, warm_s=60.0 * warm_minutes, seconds=60.0 * minutes,
+               cap=max_per_city, log=lambda *a: None)
+    rows = []
+    for cond in conditions:
+        for city in cities:
+            for p in sorted(glob.glob(f"{root}/{cond}/{city}/*.json.gz")):
+                sc = FL.load(p)
+                if formats:
+                    FX.export(sc, out, formats=list(formats))
+                rows.append(FL.index_row(sc) | {"path": p})
+    return pd.DataFrame(rows)
+
+
+def falsify(delay_s=2.0, reflex_m=10.0, scenarios=65536, shield=None, seed=0, top=10):
+    """Map the failures of an AV with a perception delay in a lane scenario (leader braking + a cut-in, 7 parameters).
+    A failure is a crash that a reference driver (0.75 s reaction, 7.6 m/s^2) avoids. `reflex_m`: range of a zero-delay
+    short-range sensor fused with the delayed view (0 = none). `shield="cbf"`: a barrier shield that reads the true gap.
+    Returns a dict: failure rate with a 95 % interval, the failure modes (k-means on failing scenarios), and a DataFrame of
+    the `top` most severe failures (deepest overlap, min_gap_m < 0) in physical units. Seconds on a CPU. Background: avlab.falsify, avlab.failmap."""
+    import pandas as pd
+    from avlab import failmap as FM
+    from avlab import falsify as F
+    from avlab import reflex as RF
+    sim = F._sim(RF.Reflex(delay_s=float(delay_s), range_m=float(reflex_m)), shield)
+    th = jax.random.uniform(jax.random.PRNGKey(seed), (int(scenarios), 7))
+    r = sim(th)
+    fail = np.asarray(r["fail"])
+    k = int(fail.sum())
+    lo, hi = FM.wilson(k, len(fail))
+    phys = np.asarray(F.LO + np.asarray(th) * (F.HI - F.LO))
+    names = {"v": "ego_speed_mps", "th": "headway_s", "b": "leader_brake_mps2", "tb": "brake_time_s", "cg": "cut_in_gap_m",
+             "cdv": "cut_in_rel_speed_mps", "tc": "cut_in_time_s"}
+    df = pd.DataFrame(phys[fail], columns=[names[n] for n in F.NAMES])
+    df["min_gap_m"] = np.asarray(r["min_gap"])[fail]
+    modes = []
+    if k >= 4:
+        km = FM.pick_k(np.asarray(th)[fail][:2000], 4)
+        lab, cen = FM.kmeans(np.asarray(th)[fail], km)
+        modes = [dict(share=float((lab == j).mean()), **dict(zip(df.columns[:7], (F.LO + cen[j] * (F.HI - F.LO)).round(2).tolist())))
+                 for j in range(len(cen))]
+    return {"scenarios": len(fail), "failures": k, "rate": k / len(fail), "rate_ci95": (lo, hi), "modes": modes,
+            "worst": df.sort_values("min_gap_m").head(top).reset_index(drop=True)}
+
+
+def paired(a=None, b=None, city="oakland", minutes=5.0, copies=16, seed=0):
+    """Compare two worlds that differ only in the knobs you give (dicts of xnet.sim.Behaviour fields on top of the calibrated
+    drivers), with identity-keyed common random numbers: every vehicle keeps its dice in both worlds, so the difference has
+    1.3-4x less variance than with independent runs. Returns a DataFrame: per outcome the mean of A and B per copy, B - A
+    with a bootstrap 95 % interval, and the variance ratio the pairing bought. Example: easy.paired({}, {"p_av": 0.5})."""
+    import pandas as pd
+    from avlab import paired as PA
+    from examples import _common as C
+    net, _, _ = _build(city)
+    ba, bb = C.calibrated(crn=1.0, **(a or {})), C.calibrated(crn=1.0, **(b or {}))
+    res = PA.compare(net, ba, bb, n_envs=copies, seconds=60.0 * minutes, seed=seed)
+    return pd.DataFrame([{"outcome": k, "A": float(np.mean(v["a"])), "B": float(np.mean(v["b"])), "B - A": v["diff"],
+                          "lo95": v["lo"], "hi95": v["hi"],
+                          "variance_ratio": v["ratio"] if np.var(v["a"]) + np.var(v["b"]) > 0 else float("nan")} for k, v in res.items()])
+
+
+def learned_traffic(city="oakland", minutes=5.0, copies=4, model="dagger", warm_minutes=2.0, seed=0):
+    """Replace every human driver's acceleration with the learned next-token behaviour model (dwm.simagents: 32 acceleration
+    tokens, trained on the simulator's drivers; "dagger" after one DAgger round, "bc" behaviour cloning only) and run the city
+    closed loop. Returns a dict: mean speed, crashes per 1,000 vehicle-hours, trips per vehicle-hour, and the WOSAC-style
+    realism score against the rule drivers' stored ground truth. Needs results/simagents/model*.npz (python -m dwm.simagents)."""
+    import json as _json
+    from dwm import simagents as SA
+    path = f"{SA.OUT}/model_dagger.npz" if model == "dagger" else f"{SA.OUT}/model.npz"
+    pol = SA.policy(SA.load_params(path), "sample")
+    r = SA.run(area=city, E=copies, seed=seed, warm_s=60.0 * warm_minutes, seconds=60.0 * minutes, pol=pol)
+    veh_h = sum(r["veh_s"]) / 3600.0
+    out = {"speed_kmh": 3.6 * sum(r["veh_m"]) / max(sum(r["veh_s"]), 1.0), "crashes_per_1000_veh_h": 1000 * sum(r["crashes"]) / max(veh_h, 1e-9),
+           "trips_per_veh_h": sum(r["finished"]) / max(veh_h, 1e-9), "vehicle_hours": veh_h}
+    gt = f"{SA.OUT}/gt.json"
+    if city == "oakland" and os.path.exists(gt):
+        out["realism"] = SA.realism(_json.load(open(gt)), r)
+    return out
