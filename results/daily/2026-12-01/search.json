@@ -1,0 +1,9 @@
+{"date":"2026-12-01","note":"abbreviated search; probes on 10 seeds (keys 1000+s)",
+"candidates":[
+{"id":"falsify-restarts","idea":"plateau-free score + restart CEM for avlab.falsify","b":15,"e":5,"p":0.5,"U":4,"R":3,"probe":"R=4,G=2 median distinct 2.5 vs plain 1.0; kept"},
+{"id":"speedcheck-test","idea":"failing speed regression test (backlog 5)","b":15,"e":10,"p":0.8,"U":3,"R":2,"probe":"not run; lower reader value"},
+{"id":"seeds-on-avbench","idea":"seeds with intervals on every AVBench row","b":10,"e":45,"p":0.7,"U":4,"R":3,"probe":"dropped: >40 min"},
+{"id":"mixture-cem","idea":"3-component mixture CEM","b":25,"e":5,"p":0.4,"U":3,"R":3,"probe":"R=8,G=1 degenerates to random; folded into restarts"},
+{"id":"crashlog-other-party","idea":"other party per crash row","b":30,"e":5,"p":0.5,"U":3,"R":2,"probe":"needs xnet hook; dropped"},
+{"id":"human-sight","idea":"sight limits for human drivers","b":35,"e":10,"p":0.5,"U":4,"R":3,"probe":"needs xnet change with speed check; dropped for time"}],
+"kept":["falsify-restarts"]}
