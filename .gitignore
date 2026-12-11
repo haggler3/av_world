@@ -58,3 +58,10 @@ paper/*.out
 paper/*.fdb_latexmk
 paper/*.fls
 paper/build.log
+paper/tmlr/*.aux
+paper/tmlr/*.bbl
+paper/tmlr/*.blg
+paper/tmlr/*.fdb_latexmk
+paper/tmlr/*.fls
+paper/tmlr/*.log
+paper/tmlr/*.out
