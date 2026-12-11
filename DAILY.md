@@ -189,6 +189,8 @@ The GIF is one pedestrian crash with every limit x1.3 (102 s in; a car at 57 km/
     cannot help when the burst is already running as the leader enters range. Next: label city crashes by "reading before the
     burst"; two reflex sensors with independent burst chains; a longer reflex range.
 
+33. **Failure probability** (2026-12-03): CE importance sampling is 6x noisier than Monte Carlo at 1024 simulations. Next: subset simulation; CE seeded from found failures.
+
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
 
 11. **Close the loop** (2026-11-09 follow-up): clamp the AV with `mu_hat` from `avlab.frictionsense` instead of the true mu; spatial friction patches need a per-road value in xnet. **Friction-aware AVs** (2026-11-09): tune the clamp (speed exponent 0.25..1) for the safety-speed frontier; 48 copies per cell; slow only near crossings.
@@ -551,6 +553,40 @@ The ratio is far above the predicted 2 to 5 because the failure region is one br
 **Next.** A map of a second AV stack (envelope on, or the 1.0 s latency) where modes are more than one; use the map to compare searches by volume estimate (importance weights) rather than yield; seed the search from the map's modes on the city level.
 
 ---
+
+## 2026-12-03 - Failure probability estimator (`avlab.pfail`), experiment failed
+
+**What changed.** New `avlab/pfail.py` (cross-entropy importance sampling and plain Monte Carlo for the failure probability $p$ of the
+`avlab.falsify` scenario family), `avlab/pfail_plot.py`, `tests/test_pfail.py`, an `ablate` argument on `falsify.simulate`
+("cut" removes the cut-in car, "brake" removes the leader's braking; default `None` is unchanged), `docs/img/pfail.png`, `docs/img/pfail.gif`.
+`xnet/` is untouched.
+**Why.** `falsify` finds failing scenarios but does not say how often they occur. Rare-event estimation by cross-entropy importance sampling is
+standard (Rubinstein and Kroese, the cross-entropy method; used for AV safety by Zhao et al., [arXiv 1707.04680](https://arxiv.org/abs/1707.04680)).
+
+**How it works.** Let $\theta \in [0,1]^7$ be a scenario and $q$ a proposal density (10-30 % uniform plus a product of Betas).
+```
+q0 = uniform
+for stage 1..S: draw n from q; score with smooth_score; elite = lowest rho*n; weight 1/q;
+                refit each Beta by weighted moments; blend with alpha
+draw n_f from the final q;  p_hat = mean( 1[fail(theta)] / q(theta) )   (unbiased)
+```
+Plain Monte Carlo: $\hat p = k/1024$. Truth: 1022 failures in 262144 uniform draws, $p = 0.00390$.
+**Experiment** (`results/daily/2026-12-03/predictions.md`). H1: at 1024 simulations the importance estimator has a smaller mean squared error
+than Monte Carlo; 60 paired repeats, two-sided Wilcoxon, p < 0.05. Secondary (Holm, m=2): bias within 15 %, interval coverage at least 90 %.
+
+**Result** (`results/falsify/pfail.json`). H1 failed, in the wrong direction.
+
+| estimator | relative sd of $\hat p$ | MSE ratio MC / estimator (95 %) |
+|---|---|---|
+| Monte Carlo | 0.56 | 1 |
+| CE importance, as pre-registered | 1.40 | 0.16 (0.07 to 0.44), Wilcoxon p 2.4e-5 |
+| CE importance, tuned on other seeds (not tested) | 0.87 | 0.41 |
+
+Importance sampling was about 6 times noisier. The median final draw held 1 failure (tuned: 1.5), so most estimates rest on one or zero hits. Secondary:
+bias +5 % (SE 18 %, p 0.77) holds, coverage of the 95 % interval was 62 % (bar 90 %) and fails.
+The likely cause, not tested: the smooth score ranks near-avoidable scenarios first, and those are not the scenarios that fail.
+**Limits.** One scenario family and one AV. A probe showed all 85 failures in 16384 draws need both hazards (leader braking and the cut-in), so ablation gives a single failure mode.
+**Next.** Subset simulation (multilevel splitting) on the plain score; an elite defined by the failure indicator once a failure is found (restart CE from found failures).
 
 ## 2026-12-02 - Falsification search with restarts (`avlab.falsify.cem2`)
 
