@@ -17,7 +17,8 @@
 
     easy.score(two_second_rule)                                       # AVBench: the same traffic as the leaderboard (43.4)
     easy.compare({"mine": two_second_rule, "IDM": easy.drivers.idm(), "rule-based": None})
-    policy = easy.train(updates=25)                                   # PPO, every AV driven by one policy
+    policy = easy.train(updates=25)
+    easy.nets.list(); easy.nets.train("occlusion", quick=True); easy.nets.load("occlusion")   # the simulator-only networks                                   # PPO, every AV driven by one policy
     easy.export_perception("data/bus", scenario="bus_dartout")        # cameras + 3-D boxes + sensor detections
 
 Everything here is a thin layer over the research code (xnet.sim, avrl.xppo, avrl.bench, bev.export), so results are the same
@@ -496,3 +497,49 @@ def _print_table(rows):
     print("  ".join(k.ljust(w[k]) for k in keys))
     for r in rows:
         print("  ".join(str(r[k]).ljust(w[k]) for k in keys))
+
+
+class _Nets:
+    """easy.nets: the networks and world-model upgrades only this simulator can train (docs/TRAINING_NETS.md).
+    list(), info(name), train(name, quick=False), load(name, quick=False)."""
+
+    def __getattr__(self, name):
+        from nets import api
+        return getattr(api, name)
+
+    def __repr__(self):
+        return "easy.nets: list() | info(name) | train(name, quick=False) | load(name, quick=False)   (docs/TRAINING_NETS.md)"
+
+
+nets = _Nets()
+
+
+class _Tag:
+    """easy.tag: auto-tagging of real and simulated scenes (docs/AUTOTAG.md).
+    run(), explain(), tags(source), query("cut_in & hidden_ahead", source="av2", overlap=False), similar(scene_id), report()."""
+
+    def __getattr__(self, name):
+        from autotag import api
+        return getattr(api, name)
+
+    def __repr__(self):
+        return "easy.tag: run() | explain() | tags(source) | query(q, source, overlap) | similar(scene_id) | report()   (docs/AUTOTAG.md)"
+
+
+tag = _Tag()
+
+
+class _Realism:
+    """easy.realism: where the simulator differs from real Argoverse 2 logs and the patch (docs/SIM2REAL.md).
+    run(quick=False), report(), results(), preset() -> a Behaviour with the patched human drivers (loads their trait bank)."""
+
+    def __getattr__(self, name):
+        from realism import api
+        return getattr(api, name)
+
+    def __repr__(self):
+        return "easy.realism: run(quick) | explain() | report() | results() | preset()   (docs/SIM2REAL.md)"
+
+
+realism = _Realism()
+

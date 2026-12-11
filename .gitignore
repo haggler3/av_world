@@ -27,3 +27,20 @@ results/brakedemand/quick.json
 results/*/*_quick.json
 formal/.lake/
 health.log
+
+# nets: large regenerable datasets and prediction dumps
+results/nets/forks.npz
+results/nets/mindreader_windows.npz
+results/nets/occlusion_samples.npz
+results/nets/*_preds.npz
+results/nets/quick/
+
+# autotag: content-hashed stage cache and smoke runs
+results/autotag/cache*/
+results/autotag/smoke/
+results/autotag/quick/
+
+# realism: stage caches and quick runs
+results/realism/cache*/
+results/realism/quick/
+results/realism_full.log

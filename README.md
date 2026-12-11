@@ -36,6 +36,44 @@ v2 fixed v1's red-light runs but does not beat the policy it plans around. Train
 either. Forked at the policy's own crash moments, the converged plan averts 18 % of them, against 75 % for simply braking
 harder ([GIFs, the test and why](wmplan/README.md)).
 
+**Neural nets only this simulator can train** ([results](docs/NEURAL_NETS.md), [easy training guide](docs/TRAINING_NETS.md),
+`av-world nets list`). The simulator knows every driver's hidden traits and can fork the city with every other die held fixed, so it can teach
+what real logs cannot:
+
+* **A risk critic trained on exact forks.** At a 10 % intervention budget it cuts bad outcomes 71 %; the same network trained on the log makes
+  them worse.
+* **A model of how the human behind reacts to the AV.**
+* **An occlusion belief** that finds hidden road users at AUROC 0.97.
+* **A mind reader.** It reads driving style (headway R² 0.41) but not intent.
+* **But-for crash blame.** Only 1.6 % of crashes hinge on one mistake.
+* **A posterior over the simulator's knobs for real Argoverse 2 traffic.** It also shows where the simulator cannot reach real traffic.
+
+```bash
+av-world nets train occlusion --quick   # ~3 min, then: python -c "from av_world import easy; print(easy.nets.load('occlusion', quick=True))"
+```
+
+<img src="docs/img/nets/forks.gif" width="440" alt="One moment of the city forked into five futures with different AV actions"> <img src="docs/img/nets/occlusion.gif" width="300" alt="The AV's view: visible cars, hidden cars and the network's belief where the hidden ones are">
+
+**A scene auto-tagger for real logs, taught by the simulator** ([design, DAG and results](docs/AUTOTAG.md), `av-world tag`).
+It tags real Argoverse 2 logs and simulated runs in one scene format. Rules cover the kinematics. Taggers learned from simulator truth cover what
+nobody can annotate, such as a hidden road user ahead (AUROC 0.96). Isotonic calibration and a precision threshold decide which tags are applied
+automatically and which go to review. A `sim_gap` tag flags real scenes the simulator cannot produce. Boolean and interval queries
+(`av-world tag query "cut_in & hidden_ahead" --overlap`) and a cached, content-hashed DAG (pipeline) run on top.
+
+<img src="docs/img/autotag/av2_scene.gif" width="440" alt="A real Argoverse 2 scene with its tags drawn on a live timeline">
+
+**Closing the sim-to-real gap** ([what is different, where, and the patch](docs/SIM2REAL.md), `av-world realism`). The gap between
+simulated and real Argoverse 2 traffic splits into three sources:
+- **The sensor.** Real tracks carry a fitted, correlated speed error, and 18 % of them contain impossible jumps.
+- **The scene.** Field of view and traffic density.
+- **The drivers.** These are the only part worth patching.
+
+The patch (IDM+, a headway table deconvolved through the simulator, harder launches and a smooth acceleration residual) takes the gap
+from 2.25 to 0.85. Tight following goes from 0.04× real to 1.2×, and hard braking from 0.4× to 0.9×. A classifier still tells real from
+simulated vehicles by their jerk.
+
+<img src="docs/img/realism/distributions.png" width="760" alt="Headway, closest following and TTC distributions: real, stored drivers and patched drivers">
+
 ## Install
 
 ```bash
@@ -192,6 +230,11 @@ impact over the effort of a follow-up.
 
 | | |
 |---|---|
+| [docs/NEURAL_NETS.md](docs/NEURAL_NETS.md) | six networks only this simulator can train (risk critic from exact forks, social response, occlusion belief, mind reader, but-for blame, real-traffic posterior): method, math, results |
+| [docs/TRAINING_NETS.md](docs/TRAINING_NETS.md) | the easy guide: train and use each of them in one command (`av-world nets`, `easy.nets`), quick mode, data, speed, troubleshooting |
+| [docs/AUTOTAG.md](docs/AUTOTAG.md) | the scene auto-tagger: first principles, the engineering DAG, ten methods with pseudocode, pros and cons, and results |
+| [docs/SIM2REAL.md](docs/SIM2REAL.md) | the sim-to-real gap: sensor, scene and drivers separated; ten methods with pseudocode, the DAG, pros and cons; the patched preset |
+| [docs/WORLD_MODEL_UPGRADES.md](docs/WORLD_MODEL_UPGRADES.md) | ten world-model ideas from the literature, seven built and measured: CRN, conservative imagination, agent tokens, learned humans, multi-step loss, SIGReg, terminal value |
 | [docs/EASY.md](docs/EASY.md) | easy mode for beginners (`av_world.easy`) and compatibility with Gymnasium, PettingZoo, SB3, PyTorch, ONNX, pandas, CARLA, OpenUSD |
 | [docs/DAILY.md](docs/DAILY.md) | the daily research log: each day's ideas, pseudocode, results and a running what-to-try-next list (latest, 2026-12-11: link masks by rule, fog on fast streets) |
 | [docs/RESULTS_INDEX.md](docs/RESULTS_INDEX.md) | every tracked `results/` directory, the docs and code that use it, orphans and broken links (`python -m avlab.resultsindex`) |
