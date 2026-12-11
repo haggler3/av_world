@@ -16,7 +16,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    Human half done 2026-12-08 (`Behaviour.sight`, default off: leader, stop line / signal, crosswalk and parked van hidden
    beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Still open: sight at junction gap acceptance (cross traffic), a driver on a clear link seeing into a bank.
 4. ~~**AV sensor noise**~~ (done 2026-11-20, second run: `avlab.sensornoise`, range / speed error and missed detections on the leader,
-   per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
+   per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`); a track hold 2026-11-29 (`avlab.reflexhold`, no effect).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
 6. **Seeds on every AVBench row**: the leaderboard with 95 % intervals from several random streams.
 7. **A scenario generator** (failure map and cluster-guided search done 2026-12-04, `avlab.failmap`; restarts done 2026-12-02, 2.4x random; lane-level part done 2026-11-30: `avlab.falsify`, a 7-parameter lane scenario, an avoidability
@@ -167,7 +167,7 @@ The GIF is one pedestrian crash with every limit x1.3 (102 s in; a car at 57 km/
     (swap vs braking); look-back window for `ok` crashes; a delay-aware guard on downward gap jumps.
 
 30. **Reflex sensor** (2026-11-27): a perfect 10 m zero-delay sensor cut 2.0 s-delay crashes 272 -> 7. Next: give the reflex
-    noise and misses; map the smallest range that matches clean sensors per delay; extend it to pedestrians and junctions.
+    noise and misses (done 11-28); map the smallest range that matches clean sensors per delay; extend it to pedestrians and junctions.
 
 31. **Imperfect reflex** (2026-11-28): bursty reflex misses cost 3.6x the crashes of a perfect reflex, independent misses
     about 1.3x; the bursty reflex still cuts the no-reflex crash rate by 91 %. Next: a hold that bridges reflex bursts; a burst-length dose
@@ -185,6 +185,9 @@ The GIF is one pedestrian crash with every limit x1.3 (102 s in; a car at 57 km/
 
 32. **Failure logs** (2026-11-27, third run): 889 cross-city scenarios in 10 formats. Next: per-policy failure sets (learned
     AVs, latency, sensor noise), near misses as events, GPUDrive / esmini load tests.
+32. **Reflex track hold** (2026-11-29): a 1.0 s hold did not reduce bursty-miss crashes (RR 0.93, 0.56-1.58, failed); a hold
+    cannot help when the burst is already running as the leader enters range. Next: label city crashes by "reading before the
+    burst"; two reflex sensors with independent burst chains; a longer reflex range.
 
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
 
@@ -638,6 +641,73 @@ whatever near-miss it meets first. The reference is a simple reaction-time model
 differently. One lane, one policy.
 
 **Next.** CEM with restarts or a mixture; a smoother score; falsify learned policies and the envelope.
+
+---
+
+## 2026-11-29 - a track hold for the reflex sensor
+
+**What changed.** New `avlab/reflexhold.py`: the faulty 10 m reflex of `avlab.reflexfault` with a track hold. After a reflex
+reading, a miss no longer drops the reflex at once; the last reading is coasted at constant velocity for up to `hold_s`.
+New: `avlab/reflexholdbench.py` (cells and tests), `avlab/reflexhold_plot.py` (scripted-outage GIF, figure),
+`tests/test_reflexhold.py` (3 tests: `hold_s = 0` equals `avlab.reflexfault` step for step with misses and noise on; a held
+track closes at $(v - v_\ell)\,\Delta t$ per step through a 1 s outage; the track expires after `hold_s`). `xnet/` is untouched.
+
+**Why.** On 2026-11-28 bursty reflex misses cost 3.6 times the crashes of a perfect reflex. Trackers keep an unassigned track
+alive by prediction alone for a few frames ("coasting"), and detector failures that persist in time need such memory
+([arXiv 1907.11306](https://arxiv.org/abs/1907.11306); radar recovery of missed tracks, [arXiv 2604.13571](https://arxiv.org/abs/2604.13571)).
+
+**How it works.** Per AV row and per 0.2 s step, with true gap $g$, own speed $v$, leader speed $v_\ell$, and the same random
+draws as `avlab.reflexfault`:
+
+```
+obs_lr      = latency.perceive(obs_true)                     # 2.0 s delayed view, constant-velocity prediction
+miss_t, g_r = as avlab.reflexfault                           # Markov misses, noisy reflex range
+det   = true leader and g <= 10 and not miss_t
+track : if det: (g_h, v_h, age) = (g_r, v_l, 0)
+        elif age < hold_s / 0.2: g_h -= (v - v_h) * 0.2; age += 1     # coast
+        else, or if g_h > 10: no track
+use   = (det or track) and (obs_lr shows no leader or g_h < shown gap)
+shown = (g_h, v_h) where use, else obs_lr's leader
+```
+
+**Experiment** (pre-registered in `results/daily/2026-11-29/predictions.md`). Setup of 2026-11-27/28 (Oakland, keys 43000+i,
+half AVs, friction 1.0, envelope off, IDM, 120 s warm-up, 600 s), reflex misses 15 % of steps in bursts of mean 1.0 s; the saved
+cell `fb` (no hold) is the reference. H1: with a 1.0 s hold, $\mathrm{RR} = \lambda_\text{h10} / \lambda_\text{fb} < 1$, exact
+conditional Poisson test, two-sided $p < 0.05$, expected RR about 0.35. Power: 32 copies for `h10`, about 0.93 at RR 0.35.
+Secondary (Holm, $m = 2$): S1 `h10` vs perfect reflex (expected near 1); S2 a 0.4 s hold vs `fb` (expected about 0.6).
+
+**Result** (`results/reflexhold/reflexhold.json`).
+
+| cell | AV crashes / AV-hours | per AV-hour (95 %) | AV speed (km/h) | hard brakes / AV-h |
+|---|---|---|---|---|
+| 2.0 s delay, no reflex (saved) | 272 / 576.7 | 0.472 (0.417-0.531) | 13.67 | 22.9 |
+| + perfect 10 m reflex (saved) | 7 / 587.1 | 0.012 (0.005-0.025) | 14.13 | 26.9 |
+| + reflex, 15 % misses in 1 s bursts (saved) | 25 / 586.2 | 0.043 (0.028-0.063) | 14.10 | 27.1 |
+| + 0.4 s hold | 29 / 586.7 | 0.049 (0.033-0.071) | 14.10 | 26.9 |
+| + 1.0 s hold (32 copies) | 46 / 1161.8 | 0.040 (0.029-0.053) | 14.15 | 26.5 |
+
+| test | RR (95 %) | p |
+|---|---|---|
+| **H1: 1.0 s hold / no hold** | **0.93 (0.56-1.58)** | **0.80** |
+| S1: 1.0 s hold / perfect reflex | 3.32 (1.49-8.72) | Holm 0.0023 |
+| S2: 0.4 s hold / no hold | 1.16 (0.66-2.06) | Holm 0.68 |
+
+**Not successful**: H1 missed its bar. The hold left the bursty-miss crash rate where it was, and still 3.3 times the perfect
+reflex (S1). It cost nothing either: speed and hard brakes are unchanged. Post hoc, the scripted cut-in (figure, right) shows why
+the prediction was wrong. A hold needs one reading to coast. If the outage begins on the step the cut-in enters reflex range, the
+AV makes contact with or without a hold; if it begins one reading later, the 1.0 s hold keeps a 7.1 m margin where no hold
+makes contact. A burst is already running on 15 % of entries, while a new burst starts on a given step only with probability
+$q = 0.15 / (5 \cdot 0.85) = 0.035$, so the case the hold can fix (a reading, then a burst on the next step: $0.85 \cdot 0.035 = 0.03$) is about 5 times rarer than the case it cannot (arithmetic, not a
+measured split of the crashes).
+
+**Limits.** The mechanism is from a scripted lane and the Markov arithmetic, not from labelled crashes in the city runs. The
+`h10` cell has twice the copies of the reference, on keys 43000-43031; one random stream.
+
+**Next.** Label each city crash by whether the reflex had a reading of that leader before the burst (extend `avlab.latencyattr`);
+a second, independent reflex (two sensors with separate burst chains); a reflex with longer range so a burst at entry still
+leaves time for a reading.
+
+Figures: `docs/img/reflexhold_cutin.gif`, `docs/img/reflexhold.png`. Results: `results/reflexhold/*.json`.
 
 ---
 
