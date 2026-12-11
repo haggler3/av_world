@@ -158,8 +158,8 @@ crosswalks, cyclists ride at their own speed, buses stop, vans double-park and c
 users is a crash of one of seven types (rear-end, angle, left-turn, sideswipe, merge, pedestrian, cyclist) and leaves a wreck
 that later traffic must avoid. Ten US areas and Paris are included; any OpenStreetMap extract can be imported.
 
-\paragraph{Calibrated human error.} A perfect driver model never crashes. \avw{} gives human drivers four mistakes:
-running red lights, not looking at a conflict point, distraction (a burst of time without reacting) and ignoring a signal.
+\paragraph{Calibrated human error.} A perfect driver model never crashes. \avw{} gives human drivers the mistakes behind real junction crashes:
+running red lights, not looking at a conflict point before entering it, and distraction (a burst of time without reacting).
 Their rates are fitted so that the simulated crash mix by type matches published junction-crash shares (\cref{fig:calib}a).
 AVs drive the same network with a rule-based planner, a learned policy, or any function a user supplies, and can be wrapped in
 a control barrier function (CBF; \citealp{ames2019cbf}) that caps acceleration so that the car can always stop behind its leader. A Lean~4 proof
@@ -272,7 +272,7 @@ on a CPU, many of them more than once.
 
 A fast counter of the wrong thing is useless, so we test the world in three ways (\cref{fig:calib}).
 
-\paragraph{Crash mix.} Fitting four mistake rates reproduces the published rear-end, left-turn and sideswipe shares of junction
+\paragraph{Crash mix.} Fitting the mistake rates reproduces the published rear-end, left-turn and sideswipe shares of junction
 crashes within 4 points (\cref{fig:calib}a). Angle crashes are under-produced (10\% against 23\%), as are red-light runs.
 In all-human Oakland the calibrated rate is 4.7--7.7 crashes per 1{,}000 vehicle-hours depending on demand, and it responds
 in the expected directions to speed limits (rate $\propto$ limit$^{4.5}$, 95\% interval 3.4--5.7), friction (a knee near 0.7, replicated on
