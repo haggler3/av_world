@@ -46,7 +46,8 @@ vehicle-steps per second, enough to resolve a 1.5$\times$ change in crash rate i
 accelerators. Because every crash is a complete simulated event, \avw{} also works as a rare-failure factory: one command produces
 889 crash scenarios from 11 city areas in dry and wet conditions in about 17 minutes, each exported to ten formats read by common
 AV tools and checked with those tools' own readers. A pre-registered experiment shows why the crash rate should stay calibrated rather
-than be amplified: the effect of the same intervention measured in a riskier world does not transfer back to the calibrated one.
+than be amplified: across a 148-fold range of base rates, the rate ratio of the same intervention falls from 3.0 to 1.12, so effects
+measured in a riskier world do not transfer back to the calibrated one.
 Using the instrument, we find that one reinforcement-learning training run does not rank policies, that a safety filter's intervention
 share predicts the hidden risk of the policy it protects (Spearman $\rho=0.86$), and that a perception-latency budget can be mapped
 exhaustively in seconds. All claims are pre-registered, including those that failed, and all code, results and pre-registrations are released.
@@ -104,7 +105,8 @@ to raise $\lambda$ by making everyone drive worse. We test that shortcut directl
   \item \textbf{Evidence about what the counts mean} (\cref{sec:calib,sec:transport}). The crash mix by type, three dose--responses,
   and a decomposition of the gap to 400 real Argoverse~2 scenes that separates sensor, scene and driver differences (gap 2.47 $\to$ 0.85).
   We state plainly that the absolute crash rate is far above real roads, and we test, with a pre-registered experiment, whether relative
-  effects measured at one base rate transport to another.
+  effects measured at one base rate transport to another. They do not: fog multiplies crashes 3.0$\times$ in the calibrated world and
+  1.12$\times$ in a world 148 times riskier.
   \item \textbf{A rare-failure factory} (\cref{sec:factory}). One command turns simulation into a cross-city crash-scenario database:
   889 scenarios from 11 areas in 17 minutes on a CPU, each written in ten formats (Waymo Open Motion, Argoverse~2, ScenarioNet, GPUDrive,
   CommonRoad, OpenSCENARIO, CARLA, raster, tables) and checked with the target tools' own readers, plus Gym, PettingZoo, PyTorch, ONNX and a
@@ -583,7 +585,10 @@ Fog matters on fast links, not slow ones & 7.58$\times$ [4.25, 14.7] vs 1.27$\ti
 Patchy ice is worse than the same mean friction everywhere & RR 3.34 [2.20, 5.21], $p=4\times10^{-10}$ & passed \\
 Icy streets carry the patchy-ice crashes & 12.2$\times$ per vehicle-hour [5.4, 34.1] & passed \\
 A friction-aware barrier (proved sound in Lean 4) cuts AV crashes on ice & the barrier rarely binds; no measurable effect & failed \\
-%LEDGER_TRANSPORT
+\midrule
+Transport H1: the fog RR differs across four base rates & $Q=37.6$, Holm $p=7\times10^{-8}$; RR 3.02 at 6.8 vs 1.12 at 1{,}007 per 1{,}000 veh-h & passed \\
+Transport H2: the fog RR is smaller in the stress world & ratio of RRs 0.37, $z=-6.0$, Holm $p=3\times10^{-9}$ & passed \\
+Transport H3: the desired-speed RR differs across base rates & $Q=18.1$, Holm $p=4\times10^{-4}$; 2.29 vs 1.13 & passed \\
 \bottomrule
 \end{tabular}
 \end{center}

@@ -469,7 +469,7 @@ def fig8():
     lo_b, hi_b = min(base) / 1.6, max(base) * 1.6
     rr_all = [v[k] for v in d["effects"].values() for k in ("lo", "hi") if 0 < v[k] < 1e3]
     pa = Panel(f, 60, 34, 240, 130, Log(lo_b, hi_b, 0, 1), Log(max(min(rr_all) / 1.2, 0.3), max(rr_all) * 1.2, 0, 1))
-    yt = [t for t in (0.5, 1, 2, 3, 5, 10, 20) if pa.ys.d0 <= t <= pa.ys.d1]
+    yt = [t for t in (0.5, 1, 1.5, 2, 3, 5, 10, 20) if pa.ys.d0 <= t <= pa.ys.d1]
     xt = [t for t in (1, 3, 10, 30, 100, 300, 1000, 3000) if lo_b <= t <= hi_b]
     pa.grid(yticks=yt)
     f.line(pa.x, pa.Y(1), pa.x + pa.w, pa.Y(1), stroke=INK3, width=1.0, dash="3 3")
@@ -481,8 +481,9 @@ def fig8():
             lo, hi = max(e["lo"], pa.ys.d0), min(e["hi"], pa.ys.d1)
             f.line(pa.X(x), pa.Y(lo), pa.X(x), pa.Y(hi), stroke=col, width=1.3, opacity=0.55)
             xs.append(x); ys.append(e["RR"])
-        pts = p_ = pa.series(xs, ys, color=col, r=3.0, width=1.6)
-        f.text(pts[-1][0] + 6, pts[-1][1] + 3, "fog, 40 m sight" if arm == "fog" else "desired speed \u00d71.25", size=FS_NOTE, fill=INK, weight=600)
+        pts = pa.series(xs, ys, color=col, r=3.0, width=1.6)
+        lx, ly = (pts[0][0] + 8, pts[0][1] - 6) if arm == "fog" else (pts[0][0] + 8, pts[0][1] + 14)
+        f.text(lx, ly, "fog, 40 m sight" if arm == "fog" else "desired speed \u00d71.25", size=FS_NOTE, fill=INK, weight=600)
     pa.axes(xticks=xt, yticks=yt, yfmt=lambda v: f"{v:g}\u00d7", xlab="base crash rate of the world (per 1,000 vehicle-hours)",
             ylab="rate ratio (95 % exact)", ylab_dx=36)
     for f_, b in zip(fr, base):
@@ -500,6 +501,8 @@ def fig8():
             if v > 0:
                 xs.append(b); ys.append(v)
         pb.series(xs, ys, color=col, r=3.0, width=1.6)
+    key(f, pb.x + 8, pb.y + 8, BLUE, "fog, 40 m sight")
+    key(f, pb.x + 8, pb.y + 20, ORANGE, "desired speed \u00d71.25")
     pb.axes(xticks=xt, yticks=yt2, xlab="base crash rate (per 1,000 vehicle-hours)", ylab="extra crashes / 1,000 veh-h", ylab_dx=34)
     pb.title("b", "Extra crashes the intervention adds", dy=-16)
     save(f, "fig8_transport")

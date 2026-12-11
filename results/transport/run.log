@@ -7,3 +7,35 @@ f 0.1 speed crashes   367 veh-h    2474 rate/1000h   148.4
 f 0.3 none  crashes   892 veh-h    2609 rate/1000h   341.9
 f 0.3 fog   crashes  1045 veh-h    2614 rate/1000h   399.8
 f 0.3 speed crashes  1037 veh-h    2592 rate/1000h   400.0
+f 1.0 none  crashes  1424 veh-h    1414 rate/1000h  1007.1
+f 1.0 fog   crashes  1612 veh-h    1428 rate/1000h  1129.0
+f 1.0 speed crashes  1561 veh-h    1373 rate/1000h  1136.9
+0.0/fog    RR   3.02 (2.19-4.23)  excess    13.7 /1000 vh
+0.0/speed  RR   2.29 (1.63-3.26)  excess     8.8 /1000 vh
+0.1/fog    RR   1.31 (1.12-1.52)  excess    35.4 /1000 vh
+0.1/speed  RR   1.28 (1.10-1.50)  excess    32.7 /1000 vh
+0.3/fog    RR   1.17 (1.07-1.28)  excess    57.9 /1000 vh
+0.3/speed  RR   1.17 (1.07-1.28)  excess    58.1 /1000 vh
+1.0/fog    RR   1.12 (1.04-1.20)  excess   121.9 /1000 vh
+1.0/speed  RR   1.13 (1.05-1.21)  excess   129.8 /1000 vh
+{
+ "H1_fog_heterogeneity": {
+  "Q": 37.56612238115272,
+  "p": 3.492121971458858e-08,
+  "p_holm": 6.984243942917716e-08,
+  "supported": true
+ },
+ "H2_fog_smaller_in_stress": {
+  "ratio_of_RR": 0.37089854740928935,
+  "z": -5.989227936699187,
+  "p": 1.054197512610739e-09,
+  "p_holm": 3.162592537832217e-09,
+  "supported": true
+ },
+ "H3_speed_heterogeneity": {
+  "Q": 18.123696883478683,
+  "p": 0.00041475213879261846,
+  "p_holm": 0.00041475213879261846,
+  "supported": true
+ }
+}

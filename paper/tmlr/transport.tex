@@ -1,3 +1,65 @@
 \section{Does an amplified world give the same answer?}
 \label{sec:transport}
-PLACEHOLDER
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../figures/pdf/fig8_transport.pdf}
+  \caption{\textbf{Relative effects do not transport across base rates (pre-registered).} Four all-human Oakland worlds whose risk knobs are moved a
+  fraction $f$ of the way from calibrated ($f=0$) to a stress setting ($f=1$), spanning a 148-fold range of base crash rates. In each, two interventions
+  are compared with the same world without them. \textbf{(a)} The rate ratio falls from 3.0$\times$ to 1.12$\times$ for fog and from 2.3$\times$ to
+  1.13$\times$ for faster desired speeds. \textbf{(b)} The extra crashes rise nine-fold, so neither the ratio nor the difference is invariant.}
+  \label{fig:transport}
+\end{figure}
+
+\Cref{eq:headline} rewards a higher crash rate per step, and the cheapest way to get one is to make every simulated driver worse: run more red lights,
+accept shorter gaps, let more pedestrians cross against the signal. Many stress-testing setups do this and then read relative effects off the amplified
+world. That is safe only if the effect of an intervention, expressed as a rate ratio, does not depend on the base rate. In epidemiological terms the
+question is whether the base rate is an effect-measure modifier \citep{rothman2008modern}; in causal terms, whether the effect transports from the
+amplified world to the calibrated one \citep{pearl2014transportability}. We tested it.
+
+\paragraph{Design (pre-registered).} We built a ladder of worlds by moving each of six risk knobs (red-light running, not looking, distraction, the share of
+aggressive drivers, pedestrian demand and pedestrian violations) a fraction $f \in \{0, 0.1, 0.3, 1\}$ of the way from its calibrated value to a stress
+value. In each world we applied two interventions separately: fog (human sight limited to 40\,m) and faster desired speeds ($\times$1.25), each against the
+same world without it. Counts used 96 copies per arm at $f=0$, 32 at $f=0.1$ and $0.3$, and 16 at $f=1$, each 600\,s after a 120-s warm-up, on a fresh
+random stream; in total 8{,}936 crashes over 41{,}900 vehicle-hours, in 23 minutes on 4 CPU cores. The hypotheses, tests and thresholds were committed to
+the repository before the run: H1, the fog rate ratio differs across the four worlds (Cochran's $Q$ on log RR, \citealp{cochran1954combination}); H2, it is
+smaller in the stress world than in the calibrated one (one-sided $z$ on the difference of log RRs); H3, the desired-speed rate ratio differs across worlds.
+Holm correction over the three. A small pilot on a different stream (8 copies per cell) motivated H2 and is not part of the test.
+
+\paragraph{Results.} All three hypotheses are supported (\cref{fig:transport}, \cref{tab:transport}). The base rate rises from 6.8 to 1{,}007 crashes per
+1{,}000 vehicle-hours along the ladder. The fog rate ratio falls from 3.02 (95\% 2.19--4.23) to 1.12 (1.04--1.20); the ratio of the two rate ratios is 0.37
+($z=-6.0$, Holm $p=3\times10^{-9}$), and heterogeneity across all four worlds is strong ($Q=37.6$, 3 df, Holm $p=7\times10^{-8}$). Faster desired speeds
+behave the same way: 2.29 (1.63--3.26) falling to 1.13 (1.05--1.21) ($Q=18.1$, Holm $p=4\times10^{-4}$). The intervention's absolute effect does not stay fixed
+either: fog adds 13.7 crashes per 1{,}000 vehicle-hours in the calibrated world and 122 in the stress world. The amplified world adds crashes from the
+intervention, but it adds far more from everything else, and the competing mechanisms dilute the ratio.
+
+\begin{table}[t]
+  \caption{\textbf{The transport experiment.} Crashes, exposure and rate ratios against the same world without the intervention (exact conditional Poisson
+  intervals). Excess: extra crashes per 1{,}000 vehicle-hours.}
+  \label{tab:transport}
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    world & base crashes / veh-h & base rate & fog RR & fog excess & speed RR & speed excess \\
+    \midrule
+    $f=0$ (calibrated) & 51 / 7{,}521 & 6.8 & 3.02 [2.19, 4.23] & 13.7 & 2.29 [1.63, 3.26] & 8.8 \\
+    $f=0.1$ & 295 / 2{,}550 & 116 & 1.31 [1.12, 1.52] & 35.4 & 1.28 [1.10, 1.50] & 32.7 \\
+    $f=0.3$ & 892 / 2{,}609 & 342 & 1.17 [1.07, 1.28] & 57.9 & 1.17 [1.07, 1.28] & 58.1 \\
+    $f=1$ (stress) & 1{,}424 / 1{,}414 & 1{,}007 & 1.12 [1.04, 1.20] & 122 & 1.13 [1.05, 1.21] & 130 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{What it means for evaluation.} An analyst who measured fog in the stress world would report a 12\% increase in crashes; in the calibrated world
+it is a 200\% increase. Nor does amplification buy much speed. By \cref{eq:headline}, the time to detect an effect scales as $1/((\log\mathrm{RR})^2\lambda)$.
+The stress world's 148-fold higher $\lambda$ is almost cancelled by its 95-fold smaller $(\log\mathrm{RR})^2$, so detecting the fog effect is only about
+1.5$\times$ faster there, and what it detects is a different number. The two interventions also become indistinguishable in amplified worlds (1.17 against
+1.17 at $f=0.3$), while the calibrated world separates them (3.0 against 2.3). Amplification of this kind is therefore not a substitute for throughput.
+Tilting with known likelihood ratios \citep{zhao2017accelerated,okelly2018scalable} avoids the problem in principle, because the estimate is reweighted back to
+the target distribution; what fails is reading effects off an uncalibrated world.
+
+\paragraph{Limits.} One neighbourhood, two interventions, and one direction of amplification (towards more aggressive drivers and pedestrians). Amplifying a
+single mechanism, for example only red-light running when studying signal timing, may transport better, and the transport experiment is cheap enough to run
+before trusting any amplified result: it took 23 minutes here. The calibrated world is itself far riskier than real roads (\cref{sec:calib}), so this
+result is also a warning about \avw{}'s own absolute rate: relative effects measured here should be read as properties of a world at this base rate.

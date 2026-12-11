@@ -25,7 +25,9 @@ as a rare-failure factory whose output loads into the field's existing tools.
 - Real-data contact: the 400-scene Argoverse 2 decomposition (gap 2.47 -> 0.85, `results/realism/scoreboard.json`).
 - A failure database checked with the official readers of Waymo, AV2, MetaDrive and CommonRoad (889/889, `results/failures/validation.json`).
 - **New: a pre-registered transport test** (`avlab/transport.py`, `results/transport/`), which answers the first objection any
-  reviewer will raise ("your crash rate is 100x real roads").
+  reviewer will raise ("your crash rate is 100x real roads"). Result: across a 148-fold range of base rates the fog rate ratio falls
+  from 3.0 to 1.12 (all three hypotheses supported). Effects must be measured at a calibrated base rate; amplifying every risk changes
+  the answer. This is the paper's strongest new argument for throughput over tilting.
 - Over 40 pre-registered tests, failures reported.
 
 **What a reviewer will still ask for, in order of how much it matters**
