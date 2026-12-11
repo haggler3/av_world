@@ -609,6 +609,14 @@
         <ul>
           <li>The search did not beat random sampling per run: median 2 vs 4 avoidable failures (Wilcoxon p 0.68). It found 7.6&times; as many in total only because 7 of 30 runs locked on.</li>
           <li>All 116 failures random sampling found for the 2&nbsp;s-delay + reflex AV start at 12.3&nbsp;m/s or faster with leader braking of 2.6&nbsp;m/s&sup2; or more. A clean-sensor AV had none.</li>
+      <figure><img width="518" height="316" src="img/reflexhold_cutin.gif" alt="Animation: a car cuts in ahead of three AVs with a 2.0 s delayed view and a 10 m reflex sensor; the reflex reads it once and goes blind for 1.6 s; the AV with no hold makes contact at 17 km/h, the AVs that coast the last reflex reading for 0.4 s or 1.0 s stop in time" loading="lazy"></figure>
+      <div class="text">
+        <div><h3>A track hold for a reflex sensor (no effect)</h3>
+          <p>The faulty 10&nbsp;m reflex coasts its last reading at constant velocity through a miss. Half-AV Oakland, 2.0&nbsp;s delayed view, envelope off, 15&nbsp;% reflex misses in 1&nbsp;s bursts, 600&nbsp;s, pre-registered.
+            <a href="https://github.com/haggler3/av_world/blob/main/docs/DAILY.md">the tests and numbers</a> &middot; <a href="img/reflexhold.png">figure</a>.</p></div>
+        <ul>
+          <li>1.0&nbsp;s hold: 46 AV crashes in 1161.8 AV-hours vs 25 in 586.2 without (RR 0.93, 95&nbsp;% 0.56&ndash;1.58, p 0.80). The prediction (RR about 0.35) failed.</li>
+          <li>A hold needs one reading first. When the outage is already running as the cut-in enters range, there is nothing to coast.</li>
         </ul>
       </div>
     </div>
