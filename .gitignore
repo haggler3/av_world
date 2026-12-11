@@ -44,3 +44,7 @@ results/autotag/quick/
 results/realism/cache*/
 results/realism/quick/
 results/realism_full.log
+
+# dwm.simagents training pairs (80 MB; rebuilt by `python -m dwm.simagents --stage data`)
+results/simagents/train_data.npz
+results/simagents_quick/
