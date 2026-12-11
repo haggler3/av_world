@@ -566,6 +566,11 @@
         <div><h3>What does fog do to human drivers?</h3>
           <p>A new simulator field, <code>Behaviour.sight</code> (off by default), hides everything farther ahead than the sight distance from human drivers, who keep their usual speed. In an all-human Oakland, crashes per vehicle-hour are 3.3&times; the clear-day rate at 40&nbsp;m (95&nbsp;% 2.0&ndash;5.7, p 7e-7), 8.7&times; at 30&nbsp;m and 138&times; at 20&nbsp;m; 60&nbsp;m and beyond are not distinguishable from clear. At 40&nbsp;m the extra crashes are pedestrian strikes (43 vs 6), not rear-ends.
             <a href="https://github.com/haggler3/av_world/blob/main/docs/DAILY.md">the tests and numbers</a> &middot; <a href="img/fog.png">figure</a>.</p></div>
+      <figure><img width="576" height="324" src="img/shieldstack.gif" alt="Animation: gap to the car ahead over time for one scenario with a 2 second perception delay; without a shield the car makes contact, with a barrier shield it stops 4.5 metres short" loading="lazy"></figure>
+      <div class="text">
+        <div><h3>Does a barrier shield make a slow sensor safe?</h3>
+          <p>In the lane test, yes if the shield reads the true gap. At a 2.0&nbsp;s perception delay it cut avoidable failures from 14,602 to 2 of 131,072 shared scenarios (11.1&nbsp;% to 0.0015&nbsp;%), added no failure of its own in six delay and reflex cells, and changed distance travelled by 1.5&nbsp;% or less. A shield fed the delayed view is not tested.
+            <a href="https://github.com/haggler3/av_world/blob/main/docs/DAILY.md">the tests and numbers</a> &middot; <a href="img/shieldstack.png">figure</a>.</p></div>
       </div>
     </div>
 
