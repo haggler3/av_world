@@ -1,0 +1,97 @@
+{
+ "date": "2026-12-07",
+ "candidates": [
+  {
+   "name": "shield layer in lane falsifier (envelope as a stack)",
+   "U": 4,
+   "R": 4,
+   "p": 0.9,
+   "minutes": 10,
+   "note": "kept; probe: 0 shielded failures vs 9-2087 unshielded at N=8192",
+   "Q": 4.55
+  },
+  {
+   "name": "seeds on every AVBench row",
+   "U": 4,
+   "R": 3,
+   "p": 0.8,
+   "minutes": 45,
+   "note": "dropped: >40 min",
+   "Q": 1.43
+  },
+  {
+   "name": "speed regression test (backlog 5)",
+   "U": 3,
+   "R": 2,
+   "p": 0.9,
+   "minutes": 5,
+   "note": "dropped today: timing tests flaky on shared CPU; no experiment",
+   "Q": 2.41
+  },
+  {
+   "name": "human-driver sight limit in xnet",
+   "U": 4,
+   "R": 4,
+   "p": 0.6,
+   "minutes": 35,
+   "note": "dropped: xnet change + regression + speed check do not fit",
+   "Q": 1.62
+  },
+  {
+   "name": "onset extrapolation at dt 0.025",
+   "U": 2,
+   "R": 2,
+   "p": 0.8,
+   "minutes": 15,
+   "note": "dropped: repeat of latfine",
+   "Q": 0.83
+  },
+  {
+   "name": "reference driver with delay",
+   "U": 3,
+   "R": 3,
+   "p": 0.7,
+   "minutes": 15,
+   "note": "dropped: second to shield; keep for next",
+   "Q": 1.63
+  },
+  {
+   "name": "fog banks per street via patch_links",
+   "U": 4,
+   "R": 4,
+   "p": 0.4,
+   "minutes": 30,
+   "note": "dropped: needs xnet visibility for humans",
+   "Q": 1.17
+  },
+  {
+   "name": "junction-box handoff twin divergence",
+   "U": 3,
+   "R": 3,
+   "p": 0.5,
+   "minutes": 25,
+   "note": "dropped: long",
+   "Q": 0.9
+  },
+  {
+   "name": "scenario replay/diff tool",
+   "U": 3,
+   "R": 3,
+   "p": 0.7,
+   "minutes": 20,
+   "note": "dropped: no hook probe time",
+   "Q": 1.41
+  },
+  {
+   "name": "GPU policy behind shield",
+   "U": 3,
+   "R": 3,
+   "p": 0.3,
+   "minutes": 40,
+   "note": "dropped: GPU",
+   "Q": 0.43
+  }
+ ],
+ "rounds": "abbreviated: one grep for xnet.sim.cbf_bound, one 12 s quick run on the kept idea, one web search; others scored on paper only",
+ "kept": "shield layer in lane falsifier (envelope as a stack)"
+}
