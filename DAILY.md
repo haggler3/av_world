@@ -179,6 +179,12 @@ The GIF is one pedestrian crash with every limit x1.3 (102 s in; a car at 57 km/
     with the envelope; replace the reaction-time reference by the fuzzy safety model of R157 and check the label agreement.
 29. **Who rear-ends whom** (2026-11-25): in half-AV Oakland at friction 0.4 the AV is struck in 50 % of mixed rear-ends
     (17 / 34), not the field's ~70 %. Next: friction 1.0 with the envelope on via `avlab.rare`; where AV-strikes-human pairs happen.
+31. **Sim agents** (2026-11-27, second run): imitation alone crashes the city (3875 vs 2); DAgger fixes most of it. Next: a
+    collision term in the realism metric; closed-loop fine-tuning (CAT-K); token patches; run the sim agents in the new cities.
+    See the roadmap in [WORLD_MODELS_RESEARCH.md](WORLD_MODELS_RESEARCH.md).
+
+32. **Failure logs** (2026-11-27, third run): 889 cross-city scenarios in 10 formats. Next: per-policy failure sets (learned
+    AVs, latency, sensor noise), near misses as events, GPUDrive / esmini load tests.
 
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
 
@@ -698,6 +704,92 @@ independent per step; a biased (always long) reading was not tested. The reflex 
 to bridge bursts; burst length as a dose curve (0.4, 1.0, 1.6, 2.0 s) on more streams.
 
 Figures: `docs/img/reflexfault_cutin.gif`, `docs/img/reflexfault.png`. Results: `results/reflexfault/*.json`.
+
+---
+
+## 2026-11-27 (third run) - cross-comparable failure logs in 10 AV tool formats
+
+**What changed.** New `avlab/failurelog.py` (simulate a city with a 30 s history ring and cut every crash into an 11 s, 10 Hz
+scenario in one schema), `avlab/failure_export.py` (Waymo Open Motion proto JSON and TFRecord, Argoverse 2, ScenarioNet,
+GPUDrive, CommonRoad, OpenSCENARIO + OpenDRIVE, CARLA replay, BEV tensors, Parquet), `avlab/failure_dataset.py` (index, rates,
+exports, figure, atlas GIF), `tests/test_failurelog.py` (4 tests), [FAILURE_LOGS.md](FAILURE_LOGS.md). `xnet/` is untouched.
+
+**How it works.** The same settings run in every city: 16 copies × 600 s, calibrated humans, 25 % rule-based AVs, dry (friction
+1.0) and wet (0.5). Each new wreck is grouped into an event (25 m chain). The event is typed with the simulator's own rules,
+including the network's conflict type for junction hits. Its window [−8 s, +3 s] is interpolated to 10 Hz, with tracks within 60 m
+and the map within 120 m. Each format crops the window to its own convention.
+
+**Result.** 889 scenarios (260 with an AV) from 21,543 vehicle-hours over 11 city areas. The types match the simulator's counters
+to within 21 (15 are uncut edge crashes). Every scenario passes Waymo's protos (strict parse), the official `av2` loaders,
+MetaDrive's sanity check, CommonRoad's reader and an XML parse. Dry crash rates differ 7-fold between cities (Chicago Loop 5.9, downtown
+Los Angeles 43.1 per 1000 vehicle-hours). Wet roads give 2.74 times the dry rate (95 % 2.36-3.19); after a Holm correction it is
+significant in 8 of 11 cities.
+
+**Limits.** City differences come from geometry and inferred control under one US-calibrated behaviour model. GPUDrive,
+OpenSCENARIO and CARLA files were not run in those tools.
+
+**Next.** Run the cut with learned AV policies and the perception-fault models (latency, sensor noise) to get policy-specific
+failure sets; near misses (time-to-collision under 1 s) as a second event class; load the GPUDrive and OpenSCENARIO exports in
+their simulators.
+
+Figures: `docs/img/failures_atlas.gif`, `docs/img/failures_rates.png`.
+
+---
+
+## 2026-11-27 (second run) - learned sim agents, five new cities, a research map
+
+**What changed.** New `dwm/simagents.py`: a next-token behaviour model for every vehicle in a city, run in closed loop inside
+the simulator and scored with a WOSAC-style realism metric. New: `dwm/simagents_plot.py` (GIF, figure),
+`tests/test_simagents.py` (5 tests). Five more cities from Overture release 2026-11-18.0 in `xnet/cities.py`: San Francisco,
+Phoenix, Austin, Los Angeles, Paris (`tests/test_cities.py`, [CITIES.md](CITIES.md)). A cited research map,
+[WORLD_MODELS_RESEARCH.md](WORLD_MODELS_RESEARCH.md). `xnet/` simulation code is untouched.
+
+**Why.** Learned traffic simulation now models every agent with next-token prediction ([MotionLM](https://arxiv.org/abs/2309.16534),
+[SMART](https://arxiv.org/abs/2405.15677)) and scores it in closed loop ([WOSAC](https://arxiv.org/abs/2305.12032)). av_world has
+a calibrated simulator, so it can measure a learned model's realism against a known truth.
+
+**How it works.** With $o$ the 28 observation features of a vehicle and $a$ the acceleration it applied:
+
+```
+data    : 8 Oakland copies x 600 s, humans only (seed 11), every 5th step: (o, token(a)), 32 bins on [-8, 3] m/s^2
+model   : MLP 28-256-256-32, cross-entropy, 6000 AdamW steps
+rollout : every vehicle policy-driven (p_av = 1, envelope off); sample a token (or arg-max) each 0.2 s step
+realism : L_f = exp(mean_x log q_f(x)) over held-out real samples x (seed 12), q_f the rollout histogram;
+          meta = mean of L_f over speed, acceleration, jerk, gap, headway
+```
+
+**Experiment** (pre-registered in `results/daily/2026-11-27/predictions_simagents.md`). Cells on seed 13, 8 copies x 600 s
+each. H1: meta(sampled) > meta(IDM rule), difference of per-copy means, bootstrap 95 % interval, permutation p < 0.05.
+Secondary (Holm, $m = 2$): S1 sampled > arg-max; S2 rerun of the real drivers > sampled.
+
+**Result** (`results/simagents/realism.json`).
+
+| who drives every vehicle | meta | crashes (per 1000 veh-h) | speed (km/h) |
+|---|---|---|---|
+| real drivers, rerun | 0.117 | 2 (3.2) | 15.49 |
+| IDM rule | 0.113 | 1 (1.5) | 13.07 |
+| learned, sampled | 0.104 | 3875 (5712) | 7.25 |
+| learned, arg-max | 0.068 | 883 (1375) | 4.67 |
+| learned + DAgger (added after the run) | 0.097 | 11 (17.2) | 15.22 |
+
+| test | difference (95 %) | p |
+|---|---|---|
+| **H1: sampled - IDM** | **-0.0082 (-0.0086 to -0.0079)** | **0.0003** |
+| S1: sampled - arg-max | +0.0365 (+0.0350 to +0.0381) | Holm 0.0006 |
+| S2: rerun - sampled | +0.0127 (+0.0124 to +0.0131) | Holm 0.0006 |
+
+**Not successful**: H1 went the wrong way. The model predicts held-out steps well (93 % top-1, 0.21 vs 2.17 nats for the
+marginal), but in closed loop its errors compound into chain crashes in queues. One DAgger round (states the sampled model
+visits, labelled with the rule's action) cut crashes from 3875 to 11 and restored speed, but lowered the meta-metric through
+jerk. So the kinematic meta-metric does not see the failure that matters; it needs a collision term.
+
+**Limits.** Policy-driven rows that spawn mid-run get the AV's driver parameters. One random stream per cell. The DAgger cell
+was not pre-registered.
+
+**Next.** Add collision and time-to-collision terms to the meta-metric and rescore the saved cells; CAT-K-style closed-loop
+fine-tuning; predict 5-step token patches (BehaviorGPT) to cut the jerk.
+
+Figures: `docs/img/simagents_rollout.gif`, `docs/img/simagents.png`, `docs/img/city_{san_francisco,phoenix,austin,los_angeles,paris}.png`.
 
 ---
 
