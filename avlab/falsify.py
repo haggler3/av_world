@@ -172,7 +172,7 @@ def simulate(theta, model=None, return_traj=False, ablate=None, shield=None):
 
 
 @functools.lru_cache(None)
-def _sim(model, ablate=None, shield=None):
+def _sim(model, shield=None, ablate=None):
     return jax.jit(lambda th: simulate(th, model, ablate=ablate, shield=shield))
 
 

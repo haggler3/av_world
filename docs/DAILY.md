@@ -1424,73 +1424,6 @@ behind bursty misses on AVBench, unaided and with the envelope.
 
 ---
 
-## 2026-11-21 - AV perception with memory: bursty misses and a tracker
-
-**What changed.** AV policies can now carry memory from step to step without any change to `xnet/`. `avlab/tracker.py`
-returns the policy's new memory as `aux`; `xnet.sim.step` already hands `aux` back in the transition, and the driving loop
-`tracker.run` feeds it into the next step. On top of that memory: missed detections that come in runs (a two-state Markov
-chain) and a tracker that keeps predicting a lost leader for `hold_s` seconds. New: `avlab/trackerbench.py` (experiment),
-`avlab/tracker_plot.py` (GIF, figure, scripted-lane check), `tests/test_tracker.py` (4 tests, one shows the clean model
-reproduces a plain IDM run).
-
-**Why.** Real detection failures are correlated in time; perception error models treat "detected" as a hidden Markov state
-(Piazzoni et al., [PEM, arXiv 2302.11919](https://arxiv.org/abs/2302.11919)) or a continuous-time Markov chain
-([arXiv 2509.12137](https://arxiv.org/abs/2509.12137)). Yesterday's model drew misses independently and named this as its main limit.
-
-**How it works.** Per AV row and per 0.2 s step, with miss state $m_t$, mean burst $L = $ `burst_s` $/ 0.2$ steps and miss share $p$:
-
-$$P(m_t \mid m_{t-1}) = 1 - 1/L, \qquad P(m_t \mid \neg m_{t-1}) = q = \frac{p}{L(1-p)},$$
-
-so the long-run miss share is $q/(q + 1/L) = p$; `burst_s = 0.2` gives independent misses. The tracker:
-
-```
-if leader exists and not m_t:  show the true leader; store (g, v_lead); age = 0
-elif age < hold_s / 0.2:      g <- g - (v - v_lead) * 0.2; age += 1; show (g, v_lead) as a detected leader
-else:                          show "no leader"
-memory of rows that are not alive AVs is cleared after every step (a reused slot starts empty)
-```
-
-**Experiment** (pre-registered in `results/daily/2026-11-21/predictions.md`). Oakland, 16 copies per cell, keys 43000+i,
-half AVs, friction 1.0, envelope off, IDM policy, 120 s warm-up then 600 s. H1: with independent misses ($p = 0.15$) the 1 s
-hold lowers the AV crash rate, $\mathrm{RR} = \lambda_\text{hold} / \lambda_\text{none} < 1$; exact conditional Poisson test,
-two-sided $p < 0.05$. Power: an RR of 0.8 needs 315 crashes per arm; yesterday's comparable cell had 1603. Secondary (Holm,
-$m = 2$): S1 bursty (mean 1 s) vs independent misses at the same share; S2 the 1 s hold under bursty misses.
-
-**Result.**
-
-| cell | AV-hours | AV crashes | per AV-hour (95 %) |
-|---|---|---|---|
-| clean sensors | 582.4 | 5 | 0.009 (0.003-0.020) |
-| independent misses | 532.1 | 1293 | 2.43 |
-| independent + 1 s hold | 582.9 | 2 | 0.003 (0.0004-0.012) |
-| bursty misses (1 s) | 276.4 | 5336 | 19.3 |
-| bursty + 1 s hold | 384.8 | 4159 | 10.8 |
-| bursty + 2 s hold (exploratory) | 502.2 | 2179 | 4.34 |
-
-| test | RR (95 %) | p |
-|---|---|---|
-| H1 hold vs none, independent | 0.0014 (0.0002-0.0051) | < 1e-300 |
-| S1 bursty vs independent | 7.95 (7.48-8.45) | Holm < 1e-300 |
-| S2 hold vs none, bursty | 0.56 (0.54-0.58) | Holm 8e-175 |
-
-H1 holds: a 1 s hold removed the independent-miss crashes (2 vs 1293), back to the clean rate. **Success.** The same 15 % miss
-share is 8x as dangerous when misses come in 1 s runs, and the same tracker then removes only 44 % of the crashes; a 2 s hold
-removes 78 %. In the scripted lane (`python -m avlab.tracker_plot --creep`, 40 noise seeds, `results/tracker/creep.json`)
-85 % of bursty followers touched the stopped leader by 40 s, 37.5 % with the 1 s hold and none with independent misses; the
-mean standing gap at 40 s was -0.06, 1.07 and 1.15 m.
-
-![tracker lane](img/tracker_lane.gif) ![tracker bench](img/tracker_bench.png)
-
-**Limits.** The envelope is off in every cell. Yesterday it absorbed independent misses; bursty misses with the envelope on are untested. Only the leader is
-corrupted, and the tracker holds the old leader even when a new car cuts in. Crashes remove AVs, so the bursty cells have
-fewer AV-hours.
-
-**Next.** (1) Latency: a ring buffer of the last $d$ leader observations in the same memory. (2) A tracker that does not
-creep: hold the last gap at standstill indefinitely (the creep survives because the hold expires). (3) Learned policies
-behind bursty misses on AVBench, unaided and with the envelope.
-
----
-
 ## 2026-11-20 (second run) - AV sensor noise and missed detections
 
 **What changed.** A perception error model for AV policies, `avlab/sensornoise.py`. `noisy(policy, SensorModel(...))` wraps any
@@ -2459,75 +2392,6 @@ Prior art: an observational California matched case-control study finds highly a
 
 ---
 
-## 2026-11-09 - Do AVs that read the road friction crash less? And where do kicked twins first diverge?
-
-**Ideas kept** (13 candidates, short paper search; [search](../results/daily/2026-11-09/search.json)): (1) make the AV friction-aware from outside the simulator (next step 10 of 2026-11-08); (2) 24 kicked twins instead of one (next step 3). A grep showed that `xnet/sim.py` uses friction only in the braking cap `a_min = -9 x friction`: an AV keeps its 1.3 s headway and its desired speed on any road.
-Prior art: friction-adaptive headway and braking thresholds are standard in patents and ACC papers ([patent 7739023](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/7739023), [friction-aware policy preprint 2605.08528](https://arxiv.org/pdf/2605.08528)); disturbance growth through intersections ([Treiber and Kesting simulator notes](https://arxiv.org/pdf/1012.4913)). I read search snippets only.
-
-### Pseudocode
-
-```
-frictionav.py: half-AV Oakland, mu = 0.45, 16 copies per cell (same initial states), 4 cells: base | headway | speed | both
-               after every X.step:  av slots:  T = max(T, 1.3/mu)   [headway, 2.9 s]   v0f = min(v0f, sqrt(mu))   [speed, 0.67]   (xnet/ untouched)
-               warm 120 s, count 600 s; AV-involved crashes per AV vehicle-hour vs base: exact conditional rate ratio, Holm over 3 cells
-twinkicks.py:  12 copies warmed 120 s; per mode (fastest car / random moving car) a twin with that car +3 m/s; 300 s at 1 s resolution
-               displaced = alive in both and (|ds| > 1 m or other track); first other displaced car: following (same track <= 30 m) / box (kicked or it in a junction box) / other
-```
-
-### Predictions ([1](../results/daily/2026-11-09/predictions.md), [2](../results/daily/2026-11-09/predictions2.md)) and results ([frictionav](../results/frictionav/frictionav.json), [twinkicks](../results/twinkicks/twinkicks.json))
-
-![friction-aware AVs](img/frictionav.png)
-
-| cell | all crashes (per 1000 veh-h) | AV-involved crashes (per 1000 AV-h) | AV-involved ratio vs base (95 %), Holm p | AV mean speed |
-|---|---|---|---|---|
-| base | 49 (39.3) | 23 (42.0) | 1 | 16.6 km/h |
-| headway 2.9 s | 41 (32.2) | 16 (28.0) | 0.67 (0.33-1.32), p 0.26 | 15.3 |
-| speed x0.67 | 37 (28.6) | 3 (5.1) | 0.12 (0.02-0.40), p 1e-4 | 14.8 |
-| both | 28 (21.2) | 5 (8.2) | 0.20 (0.06-0.53), p 4e-4 | 13.6 |
-
-**P1 held, P2 failed, P3 failed.** Slowing the AVs' desired speed (or both) cuts AV-involved crashes by 80-90 %; all crashes fall to 0.54 (0.33-0.87) with both changes (unadjusted p 0.009; Holm over 3 cells 0.026). Headway alone gives 0.67 but its interval includes 1 (P2 predicted > 0.8: the point estimate is lower, so P2 failed, though it is not significant). The speed price is 11 % for the speed cell (16.6 to 14.8 km/h), 18 % for both (to 13.6), so P3 (> 15 % for the speed cell) failed. Human-involved crashes are not changed by design, so the city total falls less than the AV part.
-Caveat: 3 and 5 AV crashes per cell, one network, one initial-state set, clamp values chosen once (no tuning); `finished` trips also fall (7397 to 6430 with both).
-
-![kicked twins](img/twinkicks.png)
-
-**Q1 inconclusive, Q2 failed.** Only 3 of 24 kicks (1 of 12 fastest-car, 2 of 12 random-car) spread to >= 25 cars within 300 s; of those, 2 began through a junction box and 1 through car-following (2/3, interval 0.09-0.99). Kicking the fastest car did not diverge more often (1/12 vs 2/12). Two random-car twins displaced 348 and 360 cars, so when a divergence happens it spreads city-wide; most +3 m/s kicks (21 of 24) never move another car in 300 s, which says the earlier single diverging twin was a lucky draw, not the typical case.
-
-**Tests**: `tests/test_daily_1109.py`. No new GIF today (time); `img/twintrace.gif` shows the divergence mechanism.
-
-### Next
-* Tune the AV clamp: speed-only with sqrt(mu)^k, k in 0.25..1, to draw the safety-vs-speed frontier; more copies (48) per cell.
-* Does an AV that slows only near pedestrian crossings keep the gain at a smaller speed price?
-* 100+ kicks (cheap: 1-2 s per pair) to settle box vs following, and kick size vs divergence probability.
-
-### Follow-up (same day): can an AV learn the friction from its own braking?
-
-Question from the review of the first result: the clamp above was an oracle (`mu` read from the config). `avlab/frictionsense.py` asks whether it can be *measured*. xnet has one city-wide friction value that only caps braking (`a = max(a_cmd, -9 x friction)`), so the patches here are **patches in time** (1.0 -> 0.45 -> 0.7 -> 0.3 -> 1.0, 50 s ramps), not in space; spatial patches would need a per-road friction inside `xnet/sim.py`, which we do not change. Prior art on road-friction estimation from vehicle braking and slip is large (tyre-force and slip-slope methods); this is the simplest version, a cap detector, and I did not review the literature further.
-
-```
-frictionsense.py: 8 copies of half-AV Oakland, friction = mu(t) interpolated inside the scan; each second keep, per slot, the largest deceleration
-                  applied by an AV moving > 1 m/s (st.acc); the estimator never sees mu
-estimate(W = 30 s): f = largest deceleration of the fleet in the window; n = events within 3 % of f; n >= 3 -> mu_hat = f / 9, else only mu >= f / 9
-```
-
-Predictions ([file](../results/daily/2026-11-09/predictions3.md)) and results ([json](../results/frictionsense/frictionsense.json)):
-
-![friction sense](img/frictionsense.png)
-
-![friction sense animation](img/frictionsense.gif)
-
-* **R1 held.** On slick road (mu < 0.6) the estimate is identified 87 % of the time, within 0.1 of the truth in 84 % of those seconds (median error ~0: the cap is exact).
-* **R2 failed.** On dry road it is identified 88 % of the time, not < 20 %: AVs brake at the 9 m/s^2 limit often enough (emergency stops) that the floor is visible even when dry. I checked that the scripted "halted" branch (where xnet sets acc = cap) is not the source: it accounts for 1e-5 of floor events.
-* **R3 failed on the fleet size.** One AV alone identifies the floor in 1.1 % of seconds (3 AVs 4 %, 10 AVs 12 %, 30 AVs 21 %); the full fleet (807 slots that were ever an AV braking) 88 %. So the information is a fleet or cloud one, not a single vehicle's.
-* **Delay.** After a ramp ends the estimate needs 19 to 28 s to reach the new value going to 0.45 (median 23 s) and 16 to 19 s going to 0.3, mostly the 30 s window; ramp-downs are tracked with a lag, ramp-ups (to 0.7, 1.0) show a bound before an identified value.
-* **Noise.** Adding accelerometer noise (sigma 0.2 / 0.5 m/s^2) to the recorded decelerations: the naive largest-value estimator is identified only 55 % / 23 % of slick seconds; a robust one (mean of the top 5, band 2 sigma) stays at 100 % with a bias of +0.04 / +0.11 in mu.
-Caveats: the simulator's cap is exact and noise-free, which flatters the estimator; patches are temporal and city-wide; one network, 8 copies; real tyres have a slip-dependent curve, not a hard cap. **Test**: `tests/test_daily_1109.py`.
-
-**Next:** feed the estimate back into the AV (clamp with `mu_hat` instead of `mu`) and re-run the crash comparison; spatial patches (needs per-road friction in xnet, a design change to discuss); a noise-aware floor detector (mode of the top cluster rather than top-5 mean).
-
-*Ported on 2026-11-15 from branch `claude/exciting-bohr-cmq43w`, which was never merged into `main`; its files are now on `main` unchanged.*
-
----
-
 ## 2026-11-08 - What is behind the friction cliff? And do AVs flatten the speed-limit curve?
 
 **Ideas kept** ([search](../results/daily/2026-11-08/search.json), only 8 candidates and a short search today): (1) humans-only Oakland at friction 0.7, 0.6, 0.55, 0.5, 0.45, 0.4 (12 copies each) with crashes split by type
@@ -2622,7 +2486,7 @@ Caveat: 11 crashes at limit x1.0 with violators here against 14 in the 2026-11-0
 
 ---
 
-## 2026-11-07 - Which crashes make the friction cliff, and do pedestrian violators carry the speed-limit effect?
+## 2026-11-07 - Which crashes make the friction cliff, and do pedestrian violators carry the speed-limit effect? (alternative run of the same day, from an unmerged branch)
 
 **Ideas kept** (from 13 candidates; [search](../results/daily/2026-11-07/search.json)): (1) the friction sweep again on a finer grid, crash counts split by type (next step 7);
 (2) speed limit x1.0 and x1.3 with pedestrian violators on or off (next step 6). Prior art: collision risk is commonly framed as the braking a follower
@@ -2734,7 +2598,7 @@ Single scenario scores are themselves draws (2026-11-03), which sets a floor. `r
 
 ---
 
-## 2026-11-05 - Does a city with AVs pay less for a higher speed limit? (No measurable difference)
+## 2026-11-05 - Does a city with AVs pay less for a higher speed limit? (No measurable difference) (alternative run of the same day, from an unmerged branch)
 
 **Ideas kept** (from 12 candidates; [search](../results/daily/2026-11-05/search.json)): (1) repeat the speed-limit sweep with about half of the cars AVs and compare the
 crash-rate elasticity, overall and by crash type (next step 5 of yesterday, merged with step 6's by-type question); (2) a zoomed black-box GIF of a
