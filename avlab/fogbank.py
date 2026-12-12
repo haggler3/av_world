@@ -42,8 +42,9 @@ def split_counts(ev_link, ev_copy, expo, mask, arm_of_copy):
     return out
 
 
-def run(copies=96, share=0.5, sight=40.0, seconds=600.0, warm_s=120.0, seed=10, mask_seed=0, mask=None):
-    """Clear arm and bank arm. mask: optional [L] bool fog mask (e.g. from avlab.linkmask); default patch_links(share, mask_seed)."""
+def run(copies=96, share=0.5, sight=40.0, seconds=600.0, warm_s=120.0, seed=10, mask_seed=0, mask=None, limits=()):
+    """Clear arm and bank arm. mask: optional [L] bool fog mask (e.g. from avlab.linkmask); default patch_links(share, mask_seed).
+    limits: ((mask, kmh), ...) speed limit changes applied to both arms with avlab.linkmask.set_limit (default none)."""
     import jax
     import jax.numpy as jnp
     from avlab import crashlog as CL
@@ -54,6 +55,10 @@ def run(copies=96, share=0.5, sight=40.0, seconds=600.0, warm_s=120.0, seed=10, 
     mask = X.patch_links(net, share, seed=mask_seed) if mask is None else np.asarray(mask, bool)
     J, nh = X.to_jnp(net), jnp.asarray(net["nh"])
     J["link_fog"] = jnp.asarray(mask)
+    if limits:
+        from avlab import linkmask as LM
+        for lm, kmh in limits:
+            J = LM.set_limit(J, lm, kmh)
     arms = ["clear"] * copies + ["bank"] * copies
     behs = [C.calibrated() for _ in range(copies)] + [C.calibrated(sight=sight) for _ in range(copies)]
     B = jax.tree.map(lambda *x: jnp.asarray(x, jnp.float32), *behs)

@@ -45,3 +45,30 @@ def test_interaction_null_and_effect():
     # exposure odds are removed: doubling bank exposure in region 1 with doubled count is no interaction
     rrr, _, _, p = interaction_test(40, 2.0, 20, 1.0, 20, 1.0, 20, 1.0)
     assert abs(rrr - 1) < 0.05 and p > 0.5
+
+
+def test_set_limit_numpy_and_jnp_copy():
+    import jax.numpy as jnp
+    import pytest
+    net = _net()
+    m = LM.pool(net, 45, 1e9)
+    out = LM.set_limit(net, m, 40.0)
+    assert np.allclose(out["link_v"] * 3.6, 40.0) and np.allclose(net["link_v"][m] * 3.6, 60.0)  # original untouched
+    J = {"link_v": jnp.asarray(net["link_v"], jnp.float32), "link_len": jnp.asarray(net["link_len"])}
+    J2 = LM.set_limit(J, ~m, 56.0)
+    v = np.asarray(J2["link_v"]) * 3.6
+    assert np.allclose(v[~m], 56.0, atol=1e-4) and np.allclose(v[m], 60.0, atol=1e-4) and J2["link_v"].dtype == jnp.float32
+    with pytest.raises(ValueError):
+        LM.set_limit(net, np.ones(3, bool), 50.0)
+
+
+def test_speedcause_analyse_directions():
+    from avlab.speedcause import analyse
+    base = {"slow": {"clear": (12, 1600.0), "bank": (15, 1600.0)}, "fast": {"clear": (13, 600.0), "bank": (106, 640.0)},
+            "rest": {"clear": (15, 5000.0), "bank": (20, 5000.0)}}
+    up = dict(base) | {"slow": {"clear": (20, 1600.0), "bank": (90, 1600.0)}}
+    down = dict(base) | {"fast": {"clear": (10, 600.0), "bank": (14, 600.0)}}
+    an = analyse(up, down, base)
+    assert an["H1_raised_slow_links"]["success"] and an["H1_raised_slow_links"]["rr"] > 4
+    assert an["S1_raised_vs_base_slow"]["rr"] > 1 and an["S2_lowered_vs_base_fast"]["rr"] < 1
+    assert an["S2_lowered_vs_base_fast"]["holm_reject"]

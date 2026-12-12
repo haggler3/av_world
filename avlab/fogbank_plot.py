@@ -105,9 +105,10 @@ def figure(path="results/fogbank/fogbank.json", out="docs/img/fogbank.png"):
 
 
 def gif(out="docs/img/fogbank.gif", sight=40.0, seconds=30.0, seed=10, copy=102, t_crash=206.2, E=192, r=40.0, mask=None,
-        title="Fog on half the streets: same city, same seed", fallback_link=448):
+        title="Fog on half the streets: same city, same seed", fallback_link=448, limits=()):
     """Replay copy `copy` of the 2026-12-10 run (its random key is split(PRNGKey(seed), E)[copy]) from 20 s before the
-    crash at t_crash, once in the fog bank and once in a clear city with the same key. No rerouting, as in the run."""
+    crash at t_crash, once in the fog bank and once in a clear city with the same key. No rerouting, as in the run.
+    limits: ((mask, kmh), ...) speed limit changes in both panels (avlab.linkmask.set_limit), as in fogbank.run."""
     import jax
     from examples import _common as C
     from xnet import network as NW
@@ -116,6 +117,10 @@ def gif(out="docs/img/fogbank.gif", sight=40.0, seconds=30.0, seed=10, copy=102,
     net, geo, info = NW.build("oakland")
     mask = X.patch_links(net, 0.5, seed=0) if mask is None else np.asarray(mask, bool)
     netf = dict(net) | {"link_fog": mask}
+    if limits:
+        from avlab import linkmask as LM
+        for lm, kmh in limits:
+            netf = LM.set_limit(netf, lm, kmh)
     frames = {}
     for arm in ("clear", "bank"):
         sim = X.Sim(netf, n_slots=1024, n_envs=1, beh=C.calibrated(sight=sight if arm == "bank" else 0.0), seed=seed,

@@ -9,6 +9,9 @@ J["link_fog"] (fog banks, `Behaviour.sight`) or J["link_patch"] (patchy friction
                                          <= length_m (the first link is always taken)
     matched(net, ref, pool, seed, k=1)   sample(pool \\ ref) with k times the length of ref
     describe(net, mask)                  number of links, length, share of city length, limits present
+    set_limit(net, mask, kmh)            a copy of net (numpy or jnp dict) with link_v = kmh / 3.6 on the masked links:
+                                         a per-street speed limit change (the limit caps desired speed on the link and
+                                         sets entry speed; routes are not recomputed)
 
     python -m avlab.linkmask             # the Oakland speed classes
 """
@@ -48,6 +51,20 @@ def describe(net, mask):
     v = np.asarray(net["link_v"], float)[mask] * 3.6
     return {"links": int(mask.sum()), "length_m": float(L[mask].sum().round(1)),
             "share_of_city": float((L[mask].sum() / L.sum()).round(4)), "limits_kmh": sorted({float(x) for x in v.round()})}
+
+
+def set_limit(net, mask, kmh):
+    """Copy of net with the speed limit on the masked links set to kmh. Works on the numpy network and on X.to_jnp(net)."""
+    mask = np.asarray(mask, bool)
+    v = net["link_v"]
+    if mask.shape != tuple(v.shape):
+        raise ValueError(f"mask has {mask.shape[0]} links, network has {v.shape[0]}")
+    if isinstance(v, np.ndarray):
+        new = np.where(mask, kmh / 3.6, v).astype(v.dtype)
+    else:
+        import jax.numpy as jnp
+        new = jnp.where(jnp.asarray(mask), jnp.asarray(kmh / 3.6, v.dtype), v)
+    return dict(net) | {"link_v": new}
 
 
 if __name__ == "__main__":
