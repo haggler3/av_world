@@ -14,7 +14,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 3. **Visibility (rain, night)**: a per-copy sight distance that limits what drivers and AVs observe. AV half done 2026-11-23
    (`avlab.visibility`, the AV's leader is hidden beyond sight, optional phantom obstacle at the sight edge; no `xnet/` change).
    Human half done 2026-12-08 (`Behaviour.sight`, default off: leader, stop line / signal, crosswalk and parked van hidden
-   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Still open: sight at junction gap acceptance (cross traffic), a driver on a clear link seeing into a bank.
+   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Still open: sight at junction gap acceptance (cross traffic), a driver on a clear link seeing into a bank. Per-street speed limits done 2026-12-12 (`avlab.linkmask.set_limit`; per-copy limits still open).
 4. ~~**AV sensor noise**~~ (done 2026-11-20, second run: `avlab.sensornoise`, range / speed error and missed detections on the leader,
    per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
@@ -24,6 +24,11 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
 
 ## What to try next (running list)
+
+00000000. **Speed limits per street** (2026-12-12): raising 158 links from 40 to 56 km/h made fog triple their crash rate
+   (3.21, 2.49 to 4.16); lowering the 16 fast links to 40 km/h left 3 fog-bank crashes against 106. Next: a default-off per-copy
+   limit in `xnet/` (fog-triggered variable limit inside one program); S2 with 4x the copies; absolute excess as outcome; speed
+   limit x AV share with `set_limit` (item 5 below).
 
 0000000. **Fog on fast streets** (2026-12-11): pre-registered, fog raised crashes 7.58x (4.25 to 14.7) on 56-64 km/h links
    and 1.27x (0.55 to 2.96) on 40 km/h links. Next: the same masks with `fog_adapt`; a city with more fast links to separate
@@ -127,6 +132,55 @@ Changes that add a capability. Several earlier ideas were dropped because one of
     with the envelope; replace the reaction-time reference by the fuzzy safety model of R157 and check the label agreement.
 
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
+
+---
+
+## 2026-12-12 - Per-street speed limits, and speed as the cause of fog crashes
+
+**What changed.** New `avlab.linkmask.set_limit(net, mask, kmh)`: a copy of the network (numpy or jnp) with a new speed limit on
+the masked links. The limit caps desired speed on the link and sets the entry speed; routes are not recomputed.
+`avlab.fogbank.run(limits=...)` and `avlab.fogbank_plot.gif(limits=...)` apply it to both arms (defaults unchanged). New
+`avlab/speedcause.py` (the experiment), `avlab/speedcause_plot.py`, 2 tests in `tests/test_linkmask.py`,
+`docs/img/speedcause.png`, `docs/img/speedcause.gif`, `results/speedcause/`, `results/daily/2026-12-12/`. No `xnet/` change.
+**Why.** On 2026-12-11 fast links and "a few corridors" were the same streets. Changing only the limit separates them. Fog
+speed limits are a real intervention: on Virginia's I-77 fog variable speed limit system, low-visibility crash rates fell to
+under half the earlier rate (Virginia Transportation Research Council report 19-R6, preliminary).
+**How it works.** Same masks, seed and drivers as 2026-12-11. Let $F_f$ be the 16 links above 45 km/h and $F_s$ the 158
+matched 40 km/h links; the fog bank (sight 40 m) covers $F_f \cup F_s$; $k$ crash events, $t$ vehicle-hours.
+```
+Ff, Fs = fogspeed.masks(oakland)                       # as on 2026-12-11
+run raise: J = set_limit(J, Fs, 56 km/h)               # both arms
+run lower: J = set_limit(J, Ff, 40 km/h)               # both arms
+each run: arms clear and bank, 96 copies each, seed 11, 120 s + 600 s, avlab.crashlog, crashes split by region
+RR_run(R) = (k_bank(R)/t_bank(R)) / (k_clear(R)/t_clear(R)); exact conditional Poisson test
+S1, S2: ratio of RRs across runs (base = results/fogspeed/fogspeed.json); noncentral hypergeometric test; Holm over 2
+```
+**Experiment** (`results/daily/2026-12-12/predictions.md`, written before the full runs). H1: $\mathrm{RR}_\text{raise}(F_s) > 1$,
+two-sided $p < 0.05$; expected about 4, power at least 0.8 for RR $\ge$ 2.5. Secondary (Holm over 2):
+S1 $\mathrm{RR}_\text{raise}(F_s)/\mathrm{RR}_\text{base}(F_s) > 1$ (expected 3, power about 0.65);
+S2 $\mathrm{RR}_\text{lower}(F_f)/\mathrm{RR}_\text{base}(F_f) < 1$ (expected 0.2, power about 0.9).
+**Result** (`results/speedcause/speedcause.json`).
+
+| streets | limit | clear: crashes / veh-h | bank: crashes / veh-h | fog RR (95 %) | p |
+|---|---|---|---|---|---|
+| 158 matched links (base, 2026-12-11) | 40 | 12 / 1605 | 15 / 1585 | 1.27 (0.55 to 2.96) | 0.57 |
+| same links, raised (H1) | 56 | 81 / 1519 | 268 / 1567 | 3.21 (2.49 to 4.16) | 2.0e-23 |
+| 16 fast links (base) | 56-64 | 13 / 596 | 106 / 641 | 7.58 (4.25 to 14.7) | 5.5e-18 |
+| same links, lowered | 40 | 2 / 641 | 3 / 651 | 1.48 (0.17 to 17.7) | 1.0 |
+| S1: raised / base, 40 km/h links | | | | 2.54 (1.16 to 5.58) | 0.036, Holm no |
+| S2: lowered / base, fast links | | | | 0.19 (0.03 to 1.05) | 0.12, Holm no |
+
+Success: H1 meets its bar. Raising the limit from 40 to 56 km/h on streets where fog did nothing measurable made fog triple
+their crash rate. Neither secondary passed Holm: S1 missed the 0.025 bar, and S2 had too few crashes, because lowering the
+limit on the fast links cut crashes in both arms (clear 13 to 2, bank 106 to 3). Post hoc, same arm across runs: the lower limit
+cut the fog-bank crash rate on the fast links to 0.028x (0.006 to 0.084), and the raised limit multiplied the clear-day rate
+on the matched links 7.1x (3.9 to 14.4). City mean speed moved little (bank arms 15.74, 15.85 and 15.80 km/h for raise, lower, base).
+**Limits.** The limit applies in both arms, so this is a permanent limit, not a variable one switched on by fog (all copies in
+one program share `J["link_v"]`). Routes do not respond to the new limits. The raised links also crash more when clear, so the
+rate ratio understates the absolute fog cost.
+**Next.** A per-copy limit (a default-off `xnet/` field) for a true fog-triggered variable limit; the lowered-limit
+comparison with enough copies to test S2 (about 4x); the absolute fog excess $\lambda_\text{bank} - \lambda_\text{clear}$ as the outcome.
+GIF: `docs/img/speedcause.gif`. Figure: `docs/img/speedcause.png`.
 
 ---
 
