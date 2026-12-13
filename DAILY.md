@@ -14,7 +14,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 3. **Visibility (rain, night)**: a per-copy sight distance that limits what drivers and AVs observe. AV half done 2026-11-23
    (`avlab.visibility`, the AV's leader is hidden beyond sight, optional phantom obstacle at the sight edge; no `xnet/` change).
    Human half done 2026-12-08 (`Behaviour.sight`, default off: leader, stop line / signal, crosswalk and parked van hidden
-   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Still open: sight at junction gap acceptance (cross traffic), a driver on a clear link seeing into a bank. Per-street speed limits done 2026-12-12 (`avlab.linkmask.set_limit`; per-copy limits still open).
+   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Still open: sight at junction gap acceptance (cross traffic), a driver on a clear link seeing into a bank. Per-street speed limits done 2026-12-12 (`avlab.linkmask.set_limit`). Per-copy limits done 2026-12-13 (`Behaviour.vsl` with `J["link_vsl"]`, a fog-triggered variable limit). Still open: partial compliance with a posted limit.
 4. ~~**AV sensor noise**~~ (done 2026-11-20, second run: `avlab.sensornoise`, range / speed error and missed detections on the leader,
    per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
@@ -25,7 +25,12 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 
 ## What to try next (running list)
 
-00000000. **Speed limits per street** (2026-12-12): raising 158 links from 40 to 56 km/h made fog triple their crash rate
+000000000. **Fog-triggered speed limit** (2026-12-13): a 40 km/h limit in the fogged copies cut fog crashes on fast links
+   61 to 1 (0.015x, 0.0004 to 0.089) at no measurable speed cost. Next: partial compliance (a share of drivers ignores the
+   limit) and a vsl dose curve 30 to 56 km/h; a transition zone upstream of the bank; speed limit x AV share with per-copy
+   limits; why the fogged 40 km/h links had 14 VSL-arm crashes against 4 (rerun on a new seed before believing it).
+
+~~00000000.~~ (per-copy limit done 2026-12-13) **Speed limits per street** (2026-12-12): raising 158 links from 40 to 56 km/h made fog triple their crash rate
    (3.21, 2.49 to 4.16); lowering the 16 fast links to 40 km/h left 3 fog-bank crashes against 106. Next: a default-off per-copy
    limit in `xnet/` (fog-triggered variable limit inside one program); S2 with 4x the copies; absolute excess as outcome; speed
    limit x AV share with `set_limit` (item 5 below).
@@ -132,6 +137,60 @@ Changes that add a capability. Several earlier ideas were dropped because one of
     with the envelope; replace the reaction-time reference by the fuzzy safety model of R157 and check the label agreement.
 
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
+
+---
+
+## 2026-12-13 - A speed limit that switches on in fog (per copy)
+
+**What changed.** New `Behaviour.vsl` [m/s] (default 0 = off) in `xnet/sim.py`. With a link mask `J["link_vsl"]` in the jnp
+network, the limit on the masked links becomes $\min(v_\text{link}, \text{vsl})$ in that copy only, for every driver (AVs
+too), as the desired-speed cap and as the entry speed of new arrivals. Without the key the code path is unchanged. Copies
+with and without the limit now run in one compiled program, so a clear arm can keep the normal limit while the fog arm gets a
+lower one. New `avlab/vsl.py` (the experiment), `avlab/vsl_plot.py`, `tests/test_vsl.py` (3 tests), an optional `panels`
+argument for `avlab.fogbank_plot.gif`, `docs/img/vsl.png`, `docs/img/vsl.gif`, `results/vsl/vsl.json`,
+`results/daily/2026-12-13/`.
+**Why.** On 2026-12-12 a lower limit could only be set for every copy (`avlab.linkmask.set_limit`), so it was a permanent
+limit, not a variable one. Fog-activated variable limits exist: on Virginia's I-77 system, crash rates in low visibility fell
+to under half the rate before activation, and speeds fell but stayed above the posted limit (VTRC report 19-R6, preliminary).
+**How it works.**
+```
+in xnet.sim.step:  link_v = net["link_v"]
+                   if "link_vsl" in net: link_v = where(link_vsl & (beh.vsl > 0), min(link_v, beh.vsl), link_v)
+                   desired-speed cap and entry speed read link_v (no other change)
+avlab.vsl:  Ff, Fs = fogspeed.masks(oakland)   # 16 links at 56-64 km/h, 158 matched 40 km/h links
+            J["link_fog"] = Ff | Fs;  J["link_vsl"] = Ff
+            arms in one program, 64 copies each, seed 12, 120 s + 600 s, avlab.crashlog:
+              clear (sight 0), bank (sight 40 m), vsl (sight 40 m, vsl 40 km/h)
+            lambda_a(R) = k_a(R) / t_a(R);  rate ratios by the exact conditional Poisson test;  Holm over S1, S2
+```
+Checks on the `xnet/` change: with no key, or the key and vsl 0, or an empty mask, per-copy counters, positions and speeds
+are identical to the old code (tests). With the key on Ff and vsl 40 km/h the run is bit-identical to `set_limit(J, Ff, 40)`
+(test). The per-copy counters of `avlab.speedcheck` (16 copies, 200 steps, seed 0) are identical before and after. Speed: the traced step without the key has the same
+4424 operations in the same order as before (one unused input added); the measured pooled median of two interleaved pairs of
+5 runs was 2.231 s vs 2.138 s (1.04x, within the 1.05 bar; the programs are the same, so this is timing noise).
+**Experiment** (`results/daily/2026-12-13/predictions.md`, written before the run). H1:
+$\lambda_\text{vsl}(F_f)/\lambda_\text{bank}(F_f) < 1$, two-sided $p < 0.05$; expected about 0.05, about 70 bank events,
+power above 0.95 even for 0.5. Secondary (Holm over 2): S1 $\lambda_\text{vsl}(F_f)/\lambda_\text{clear}(F_f) < 1$
+(expected 0.2, power about 0.35, declared underpowered); S2 city-wide $\lambda_\text{vsl}/\lambda_\text{bank} < 1$.
+**Result** (`results/vsl/vsl.json`, 592 s wall).
+
+| streets | clear: crashes / veh-h | fog: crashes / veh-h | fog + VSL: crashes / veh-h | test | ratio (95 %) | p |
+|---|---|---|---|---|---|---|
+| 16 fast links (H1) | 7 / 391 | 61 / 413 | 1 / 439 | VSL / fog | 0.015 (0.0004 to 0.089) | 3.5e-18 |
+| 16 fast links (S1) | | | | VSL / clear | 0.13 (0.003 to 0.99) | 0.030, Holm yes |
+| whole city (S2) | 30 / 4950 | 78 / 4944 | 33 / 4998 | VSL / fog | 0.42 (0.27 to 0.64) | 1.5e-5, Holm yes |
+| 158 fogged 40 km/h links | 10 / 1061 | 4 / 1050 | 14 / 1066 | VSL / fog (not registered) | 3.45 (1.08 to 14.4) | 0.031 |
+| rest of the city | 13 / 3498 | 13 / 3481 | 18 / 3493 | VSL / fog (not registered) | 1.38 (0.64 to 3.06) | 0.47 |
+
+Success: H1 meets its bar, and both secondaries reject after Holm. Fog raised crashes on the fast links 8.2x (3.8 to 21.4);
+a 40 km/h limit switched on only in the fogged copies removed almost all of them (61 to 1), and the whole city went back to
+its clear-day count (33 vs 30). Mean city speed hardly moved: 16.02, 16.04 and 15.98 km/h for clear, fog and fog + VSL.
+**Limits.** Drivers obey the limit as they obey any limit (desired speed = limit x 0.9 to 1.2); real compliance with variable
+limits is lower. S1 rests on 1 crash against 7. The rise on the fogged 40 km/h links (14 vs 4) was not pre-registered, and
+the fog arm's 4 is below its own clear arm's 10, so it is most likely noise in the fog arm. Routes still do not react to limits.
+**Next.** Partial compliance (a per-driver share that ignores the limit) and a dose curve over vsl (30 to 56 km/h); a
+transition zone (the limit posted on links upstream of the bank only); per-copy limits for the "speed limit x AV share" item.
+GIF: `docs/img/vsl.gif`. Figure: `docs/img/vsl.png`.
 
 ---
 
