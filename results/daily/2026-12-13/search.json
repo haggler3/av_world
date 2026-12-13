@@ -1,0 +1,23 @@
+{
+ "date": "2026-12-13",
+ "rule": "Q = U*R*p/sqrt(b+e); pick argmax Q + 1.2*p_norm*sqrt(N)/(1+n), 3 rounds of cheap checks; keep one foundational change",
+ "candidates": [
+  {"id": "vsl", "idea": "Per-copy variable speed limit (Behaviour.vsl + J['link_vsl'], default off) and a fog-triggered VSL test", "files": ["xnet/sim.py", "avlab/vsl.py"], "b": 15, "e": 12, "U": 5, "R": 4, "p": 0.8, "checks": ["grep: link_v read in step only at vlim (desired speed) and spawn entry speed -> one substitution point", "quick run 4 copies/arm, 300 s: 34 s wall, runs"], "n": 2},
+  {"id": "fogadapt_fast", "idea": "Fog on fast links with fog_adapt: does adaptation remove the 7.6x?", "files": ["avlab/"], "b": 5, "e": 10, "U": 1, "R": 3, "p": 0.8, "checks": [], "n": 0, "dropped": "re-runs an existing capability (no new capability)"},
+  {"id": "partial_compliance", "idea": "Per-driver speed-limit compliance share (Behaviour field)", "files": ["xnet/sim.py"], "b": 15, "e": 12, "U": 3, "R": 3, "p": 0.6, "checks": [], "n": 0, "dropped": "best built on top of a per-copy limit; queued for next"},
+  {"id": "junction_sight", "idea": "Sight limit for gap acceptance at junctions (cross traffic in fog)", "files": ["xnet/sim.py"], "b": 30, "e": 12, "U": 4, "R": 4, "p": 0.4, "checks": ["grep: gap acceptance block ~line 600 reads gaps of several conflict types; not a single hook"], "n": 1, "dropped": "b+e near the 40 min limit and the hook is spread over several conflict types"},
+  {"id": "speed_bench_test", "idea": "Failing speed test in tests/ (backlog 5)", "files": ["tests/"], "b": 10, "e": 2, "U": 2, "R": 1, "p": 0.5, "checks": ["timing noise on this box is about 5-10 % between runs (2.4-3.5 s under load)"], "n": 1, "dropped": "a 5 % bar is below run-to-run noise on shared CPUs: it would be flaky"},
+  {"id": "boston_fast", "idea": "Fog-speed test in a city with more fast links (Boston)", "files": ["avlab/"], "b": 10, "e": 15, "U": 2, "R": 3, "p": 0.5, "checks": [], "n": 0, "dropped": "analysis on an existing capability"},
+  {"id": "bank_edge", "idea": "A driver on a clear link sees into a fog bank (sight across the mask edge)", "files": ["xnet/sim.py"], "b": 25, "e": 12, "U": 2, "R": 2, "p": 0.4, "checks": [], "n": 0, "dropped": "low reader interest; complex"},
+  {"id": "seeds_leaderboard", "idea": "Seeds with intervals on AVBench rows", "files": ["avlab/twins"], "b": 5, "e": 45, "U": 3, "R": 3, "p": 0.7, "checks": [], "n": 0, "dropped": "b+e > 40 min"},
+  {"id": "scooter", "idea": "A new road user (e-scooter) on links", "files": ["xnet/sim.py"], "b": 40, "e": 12, "U": 3, "R": 4, "p": 0.3, "checks": [], "n": 0, "dropped": "b+e > 40 min, touches many code paths"}
+ ],
+ "rounds": [
+  {"round": 1, "pick": "vsl", "why": "highest Q (5*4*0.8/sqrt(27) = 3.08) and named as next on 2026-12-12", "check": "grep for link_v in step: 2 reads"},
+  {"round": 2, "pick": "speed_bench_test", "why": "exploration bonus", "check": "speedcheck medians 2.9-3.0 s with runs 2.4-3.5 s: too noisy for a 5 % bar"},
+  {"round": 3, "pick": "vsl", "why": "still argmax after updates (p 0.8 -> 0.85)", "check": "quick run ok"}
+ ],
+ "kept": "vsl",
+ "final": {"vsl": {"Q": 3.27, "n": 2}, "junction_sight": {"Q": 0.99, "n": 1}, "partial_compliance": {"Q": 1.04, "n": 0}, "speed_bench_test": {"Q": 0.17, "n": 1}},
+ "prior_art": ["Virginia Transportation Research Council report 19-R6 (I-77 fog variable speed limit, preliminary: low-visibility crash rates under half of before)"]
+}

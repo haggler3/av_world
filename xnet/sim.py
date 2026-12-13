@@ -93,6 +93,10 @@ class Behaviour(NamedTuple):
     # fog_adapt of the way down to v_sd, the speed that stops within sight after a 1 s reaction at the driver's comfortable
     # braking b: v_sd = b (sqrt(1 + 2 sight / b) - 1). v0' = v0 - fog_adapt * max(v0 - v_sd, 0). 1 = full adaptation.
     fog_adapt: float = 0.0
+    # a variable speed limit [m/s] (0 = off), read only when the jnp network carries a link mask J["link_vsl"]: on the
+    # masked links this copy's limit is min(link_v, vsl) for every driver (AVs too), as a desired-speed cap and as the
+    # entry speed of new arrivals. One compiled program can hold copies with and without it (a fog-triggered limit).
+    vsl: float = 0.0
 
 
 class Reward(NamedTuple):
@@ -253,6 +257,9 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     key, k_u, k_n, k_c = jax.random.split(st.key, 4)
     u = jax.random.uniform(k_u, (8 * N + 3 * G + 17 * 24,))
     a_min = -9.0 * beh.friction  # the hardest braking the road allows
+    link_v = net["link_v"]
+    if "link_vsl" in net:  # variable speed limit on the masked links (Behaviour.vsl > 0); without the key nothing changes
+        link_v = jnp.where(net["link_vsl"] & (beh.vsl > 0.0), jnp.minimum(link_v, beh.vsl), link_v)
     u_lc, u_dist, u_dur, u_brk, u_misc, u_park, u_park2, u_pass = (u[i * N:(i + 1) * N] for i in range(8))
     u_ped = u[8 * N:8 * N + 3 * G].reshape(3, G)
     u_sp = u[8 * N + 3 * G:].reshape(17, 24)
@@ -463,7 +470,7 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     v_lead = jnp.where(court_gap < gap_lead, court_v, v_lead)
     g_eff = jnp.minimum(jnp.minimum(gap_lead_c, stop_gap), park_gap)
     vl_eff = jnp.where(jnp.minimum(stop_gap, park_gap) < gap_lead_c, 0.0, v_lead)
-    vlim = jnp.where(on_link, net["link_v"][link], net["mov_cap"][mbox])
+    vlim = jnp.where(on_link, link_v[link], net["mov_cap"][mbox])
     cap_next = jnp.where(mv >= 0, net["mov_cap"][jnp.maximum(mv, 0)], 99.0)
     slow_in = jnp.where(yielder, 0.2, 0.35)  # drivers who will have to yield approach slowly
     v0 = jnp.minimum(vlim * st.v0f, jnp.where(on_link, cap_next + slow_in * jnp.maximum(dist, 0.0), 99.0))
@@ -757,7 +764,7 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     e_gap = jnp.where(l_sp >= 0, s_new[jnp.maximum(l_sp, 0)] - st.length[jnp.maximum(l_sp, 0)] - s_sp, big)
     b_gap = jnp.where(f_sp >= 0, s_sp - length - s_new[jnp.maximum(f_sp, 0)], big)
     e_v = jnp.where(l_sp >= 0, v_new[jnp.maximum(l_sp, 0)], 99.0)
-    v_sp = jnp.where(net["link_edge_in"][src], jnp.minimum(jnp.where(is_bike, 4.0, 0.5 * net["link_v"][src]), e_v), 0.0)
+    v_sp = jnp.where(net["link_edge_in"][src], jnp.minimum(jnp.where(is_bike, 4.0, 0.5 * link_v[src]), e_v), 0.0)
     b_v = jnp.where(f_sp >= 0, v_new[jnp.maximum(f_sp, 0)], 0.0)
     ok_sp = (u_sp[6] < p_go) & (e_gap > 4.0 + v_sp) & (b_gap > 4.0 + 1.5 * b_v + b_v ** 2 / 6.0) & \
         (s_sp < net["link_len"][src]) & (pending[strk] == 0)

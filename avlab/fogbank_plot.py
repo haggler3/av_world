@@ -105,10 +105,12 @@ def figure(path="results/fogbank/fogbank.json", out="docs/img/fogbank.png"):
 
 
 def gif(out="docs/img/fogbank.gif", sight=40.0, seconds=30.0, seed=10, copy=102, t_crash=206.2, E=192, r=40.0, mask=None,
-        title="Fog on half the streets: same city, same seed", fallback_link=448, limits=()):
+        title="Fog on half the streets: same city, same seed", fallback_link=448, limits=(), panels=None, extra=None, subtitle=None):
     """Replay copy `copy` of the 2026-12-10 run (its random key is split(PRNGKey(seed), E)[copy]) from 20 s before the
     crash at t_crash, once in the fog bank and once in a clear city with the same key. No rerouting, as in the run.
-    limits: ((mask, kmh), ...) speed limit changes in both panels (avlab.linkmask.set_limit), as in fogbank.run."""
+    limits: ((mask, kmh), ...) speed limit changes in both panels (avlab.linkmask.set_limit), as in fogbank.run.
+    panels: optional ((name, behaviour overrides, title, colour), ...) for two panels (default: clear city, fog bank); the
+    zoom follows the last panel. extra: optional dict added to the network (e.g. {"link_vsl": mask})."""
     import jax
     from examples import _common as C
     from xnet import network as NW
@@ -116,14 +118,18 @@ def gif(out="docs/img/fogbank.gif", sight=40.0, seconds=30.0, seed=10, copy=102,
     from xnet import sim as X
     net, geo, info = NW.build("oakland")
     mask = X.patch_links(net, 0.5, seed=0) if mask is None else np.asarray(mask, bool)
-    netf = dict(net) | {"link_fog": mask}
+    netf = dict(net) | {"link_fog": mask} | (extra or {})
+    if panels is None:
+        panels = (("clear", {}, "clear city", COL["clear"]),
+                  ("bank", dict(sight=sight), f"fog bank: {sight:.0f} m sight on shaded streets", COL["bank"]))
+    names = [p[0] for p in panels]
     if limits:
         from avlab import linkmask as LM
         for lm, kmh in limits:
             netf = LM.set_limit(netf, lm, kmh)
     frames = {}
-    for arm in ("clear", "bank"):
-        sim = X.Sim(netf, n_slots=1024, n_envs=1, beh=C.calibrated(sight=sight if arm == "bank" else 0.0), seed=seed,
+    for arm, bkw, _, _ in panels:
+        sim = X.Sim(netf, n_slots=1024, n_envs=1, beh=C.calibrated(**bkw), seed=seed,
                     reroute_s=0.0)
         key = jax.random.split(jax.random.PRNGKey(seed), E)[copy]
         sim.st = jax.vmap(X.reset, in_axes=(0, None, None))(key[None], sim.net, 1024)
@@ -131,7 +137,7 @@ def gif(out="docs/img/fogbank.gif", sight=40.0, seconds=30.0, seed=10, copy=102,
         frames[arm] = sim.run(seconds, record=(0, 2))
     tracks = R.Tracks(net, geo)
     # zoom on the first new wreck of the bank run that lies on a fogged link (else on a fog edge junction)
-    s0, s1 = frames["bank"][0], frames["bank"][-1]
+    s0, s1 = frames[names[-1]][0], frames[names[-1]][-1]
     new = np.nonzero(s1.alive & (s1.wreck_t > 0) & ~(s0.alive & (s0.wreck_t > 0)))[0]
     L = len(net["link_len"])
     on_fog = [k for k in new if s1.trk[k] < 2 * L and mask[s1.trk[k] // 2]]
@@ -145,10 +151,10 @@ def gif(out="docs/img/fogbank.gif", sight=40.0, seconds=30.0, seed=10, copy=102,
     fig, axs = plt.subplots(1, 2, figsize=(10.4, 6.0), facecolor=BG)
     fig.subplots_adjust(0.01, 0.07, 0.99, 0.84, wspace=0.03)
     huds = []
-    for ax, arm in zip(axs, ("clear", "bank")):
+    for ax, (arm, bkw, ptitle, pcol) in zip(axs, panels):
         ax.set_facecolor(R.GROUND)
         mp.draw(ax, detail=True, labels=False)
-        if arm == "bank":
+        if bkw.get("sight", 0.0) > 0:
             ax.add_collection(LineCollection(_fog_lines(geo, mask), colors=FOG, linewidths=16, alpha=0.28, zorder=1.5))
         ax.set_xlim(centre[0] - r, centre[0] + r)
         ax.set_ylim(centre[1] - r, centre[1] + r)
@@ -156,15 +162,14 @@ def gif(out="docs/img/fogbank.gif", sight=40.0, seconds=30.0, seed=10, copy=102,
         ax.set_xticks([])
         ax.set_yticks([])
         for sp in ax.spines.values():
-            sp.set_color(COL[arm])
+            sp.set_color(pcol)
             sp.set_linewidth(2.5)
-        ax.set_title("clear city" if arm == "clear" else f"fog bank: {sight:.0f} m sight on shaded streets",
-                     color=COL[arm], fontsize=11, weight="bold")
+        ax.set_title(ptitle, color=pcol, fontsize=11, weight="bold")
         huds.append(ax.text(0.02, 0.02, "", transform=ax.transAxes, color=FG, fontsize=9,
                             bbox=dict(facecolor=BG, alpha=0.75, edgecolor="none")))
     fig.text(0.01, 0.955, title, color=FG, fontsize=13, weight="bold")
-    fig.text(0.01, 0.905, f"copy {copy} of the {E // 2}-copy run replayed from 20 s before a crash on a fogged street; counters are "
-             "city-wide since the clip began; 4x real time", color=MUTED, fontsize=8.5)
+    fig.text(0.01, 0.905, subtitle or f"copy {copy} of the {E // 2}-copy run replayed from 20 s before a crash on a fogged street; "
+             "counters are city-wide since the clip began; 4x real time", color=MUTED, fontsize=8.5)
     fig.text(0.01, 0.015, "pastel: cars   green: cyclist   pink dots: pedestrians   red outline: crash   grey haze: fogged street",
              color=MUTED, fontsize=8)
     arts = []
@@ -174,14 +179,14 @@ def gif(out="docs/img/fogbank.gif", sight=40.0, seconds=30.0, seed=10, copy=102,
         for a_ in arts:
             a_.remove()
         arts = []
-        for ax, hud, arm in zip(axs, huds, ("clear", "bank")):
+        for ax, hud, arm in zip(axs, huds, names):
             st = frames[arm][i]
             arts += R.snapshot_artists(ax, net, geo, tracks, st, True, heads)
             d = dict(zip(X.METRICS, st.m - frames[arm][0].m))
             hud.set_text(f"t = {float(st.t - frames[arm][0].t):4.1f} s   crashes {int(sum(d[k] for k in X.CRASH_NAMES))}")
         return []
 
-    FuncAnimation(fig, draw, frames=list(range(len(frames["bank"])))).save(
+    FuncAnimation(fig, draw, frames=list(range(len(frames[names[-1]])))).save(
         out, writer=PillowWriter(fps=10), dpi=72, savefig_kwargs={"facecolor": BG})
     plt.close(fig)
     for arm in frames:
