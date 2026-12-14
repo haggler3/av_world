@@ -499,6 +499,15 @@
     </div>
 
     <div class="result">
+      <figure><img width="748" height="432" src="img/vslcomply.gif" alt="Animation: the same Oakland street in 40 metre fog with a 40 km/h fog limit, replayed with the same random key, once with every driver obeying and once with half the drivers ignoring it; a driver who ignores it crashes" loading="lazy"></figure>
+      <div class="text">
+        <div><h3>A fog speed limit that half the drivers ignore</h3>
+          <p>A new simulator field, <code>Behaviour.vsl_comply</code>, lets each driver obey the fog limit with a chosen probability. On the 16 fast fogged streets, crashes per 1000 vehicle-hours were 155 with no limit, 79 with half the drivers obeying, 40 with three quarters and 0 with all of them (pre-registered, p 1.9e-8 for half against all). The benefit grew in a straight line with the share who obey; mixing fast and slow drivers in fog added no measurable extra risk.
+            <a href="https://github.com/haggler3/av_world/blob/main/docs/DAILY.md">the tests and numbers</a> &middot; <a href="img/vslcomply.png">figure</a>.</p></div>
+      </div>
+    </div>
+
+    <div class="result">
       <figure><img width="748" height="432" src="img/vsl.gif" alt="Animation: the same Oakland street in 40 metre fog, replayed with the same random key, once with a 40 km/h limit switched on for fog and once with the normal limit; the driver without the lower limit crashes" loading="lazy"></figure>
       <div class="text">
         <div><h3>A speed limit that switches on in fog</h3>

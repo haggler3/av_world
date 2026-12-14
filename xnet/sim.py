@@ -97,6 +97,10 @@ class Behaviour(NamedTuple):
     # masked links this copy's limit is min(link_v, vsl) for every driver (AVs too), as a desired-speed cap and as the
     # entry speed of new arrivals. One compiled program can hold copies with and without it (a fog-triggered limit).
     vsl: float = 0.0
+    # partial compliance with the variable limit (1 = every driver obeys; read only with J["link_vsl"]): a human driver
+    # obeys with probability vsl_comply, drawn once per trip from a hash of (slot, trip start); one who does not keeps the
+    # link's normal limit as a desired-speed cap. AVs always obey. Entry speeds of new arrivals keep the limit.
+    vsl_comply: float = 1.0
 
 
 class Reward(NamedTuple):
@@ -242,6 +246,16 @@ def leg_walk(net, t):
     tau = jnp.mod(t + net["node_offset"][nd], cyc)
     ax = net["leg_axis"]
     return jnp.where(ax == 0, (tau >= g0 + 3) & (tau < g0 + 13), jnp.where(ax == 1, (tau >= cyc - 2) | (tau < 8), True))
+
+
+def trip_u(st):
+    """A uniform in [0, 1) per vehicle, fixed for a trip: an integer hash of (slot index, trip start step)."""
+    i = jnp.arange(st.t0.shape[0], dtype=jnp.uint32)
+    h = i * jnp.uint32(2654435761) ^ (jnp.round(st.t0 / DT).astype(jnp.uint32) * jnp.uint32(2246822519))
+    h = (h ^ (h >> 15)) * jnp.uint32(2246822507)
+    h = (h ^ (h >> 13)) * jnp.uint32(3266489909)
+    h = h ^ (h >> 16)
+    return (h >> 8).astype(jnp.float32) / jnp.float32(1 << 24)
 
 
 def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
@@ -471,6 +485,8 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     g_eff = jnp.minimum(jnp.minimum(gap_lead_c, stop_gap), park_gap)
     vl_eff = jnp.where(jnp.minimum(stop_gap, park_gap) < gap_lead_c, 0.0, v_lead)
     vlim = jnp.where(on_link, link_v[link], net["mov_cap"][mbox])
+    if "link_vsl" in net:  # drivers who ignore the variable limit (Behaviour.vsl_comply < 1) keep the normal limit
+        vlim = jnp.where(on_link & ~st.av & (trip_u(st) >= beh.vsl_comply), net["link_v"][link], vlim)
     cap_next = jnp.where(mv >= 0, net["mov_cap"][jnp.maximum(mv, 0)], 99.0)
     slow_in = jnp.where(yielder, 0.2, 0.35)  # drivers who will have to yield approach slowly
     v0 = jnp.minimum(vlim * st.v0f, jnp.where(on_link, cap_next + slow_in * jnp.maximum(dist, 0.0), 99.0))

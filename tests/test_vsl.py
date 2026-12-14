@@ -55,3 +55,21 @@ def test_counts_and_analyse():
     an = V.analyse(fake)
     assert an["H1_vsl_vs_bank_fast"]["success"] and abs(an["H1_vsl_vs_bank_fast"]["rr"] - 1 / 16) < 1e-12
     assert an["S2_vsl_vs_bank_city"]["holm_reject"]
+
+
+def test_trip_u_uniform_and_fixed_per_trip():
+    t0 = jnp.asarray(np.repeat(np.arange(0, 400, 1.0), 1) * X.DT * 7, jnp.float32)
+    st = X.State(*[None] * len(X.State._fields))._replace(t0=t0)
+    u = np.asarray(X.trip_u(st))
+    assert u.min() >= 0 and u.max() < 1 and abs(u.mean() - 0.5) < 0.05
+    assert np.array_equal(u, np.asarray(X.trip_u(st)))  # same slot and trip start: same draw
+    assert abs(np.corrcoef(u[:-1], u[1:])[0, 1]) < 0.15
+
+
+def test_full_compliance_is_inert_and_zero_compliance_is_no_limit():
+    on = _run(vsl_mask="fast", vsl=40 / 3.6, seed=3, steps=300)
+    assert _eq(on, _run(vsl_mask="fast", vsl=40 / 3.6, vsl_comply=1.0, seed=3, steps=300))
+    none = _run(vsl_mask="fast", vsl=40 / 3.6, vsl_comply=0.0, seed=3, steps=300)
+    assert not _eq(on, none)
+    half = _run(vsl_mask="fast", vsl=40 / 3.6, vsl_comply=0.5, seed=3, steps=300)
+    assert not _eq(half, on) and not _eq(half, none)

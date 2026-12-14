@@ -1,0 +1,22 @@
+{
+ "date": "2026-12-14",
+ "rule": "Q = U*R*p/sqrt(b+e); pick argmax Q + 1.2*p_norm*sqrt(N)/(1+n), 3 rounds of cheap checks; keep one foundational change",
+ "candidates": [
+  {"id": "vsl_comply", "idea": "Partial compliance with the variable limit: Behaviour.vsl_comply, a per-trip draw, non-compliers keep the normal limit (default 1 = off)", "files": ["xnet/sim.py", "avlab/vslcomply.py"], "b": 15, "e": 12, "U": 4, "R": 4, "p": 0.8, "checks": ["grep: vlim at one line reads link_v per vehicle; net['link_v'] still holds the normal limit -> one substitution", "State has t0 (trip start) per slot -> a hash of (slot, t0) gives a per-trip draw with no new state", "quick run 4 copies/arm, 300 s: 27 s wall, runs"], "n": 3, "Q": 2.46, "kept": true},
+  {"id": "vsl_dose", "idea": "VSL dose curve 30-56 km/h (existing Behaviour.vsl)", "files": ["avlab/"], "b": 5, "e": 12, "U": 1, "R": 3, "p": 0.8, "checks": [], "n": 0, "Q": 0.58, "dropped": "re-runs an existing capability"},
+  {"id": "vsl_transition", "idea": "A transition zone upstream of the fog bank (limit on links feeding Ff)", "files": ["avlab/linkmask.py"], "b": 10, "e": 12, "U": 2, "R": 3, "p": 0.5, "checks": [], "n": 0, "Q": 0.64, "dropped": "mask-only change, no new capability; queued"},
+  {"id": "junction_sight", "idea": "Sight limit for gap acceptance at junctions (cross traffic in fog)", "files": ["xnet/sim.py"], "b": 30, "e": 12, "U": 4, "R": 4, "p": 0.4, "checks": ["2026-12-13: gap acceptance reads several conflict types; no single hook"], "n": 1, "Q": 0.99, "dropped": "b+e near 40 min, hook spread over several conflict types"},
+  {"id": "bank_edge", "idea": "A driver on a clear link sees into a fog bank", "files": ["xnet/sim.py"], "b": 25, "e": 12, "U": 2, "R": 2, "p": 0.4, "checks": [], "n": 0, "Q": 0.26, "dropped": "low reader interest, complex"},
+  {"id": "speed_bench_test", "idea": "Failing speed test in tests/ (backlog 5)", "files": ["tests/"], "b": 10, "e": 2, "U": 2, "R": 1, "p": 0.5, "checks": ["today: speedcheck median 2.56 s under load vs 1.81 s idle: noise far above a 5 % bar"], "n": 1, "Q": 0.29, "dropped": "flaky on shared CPUs"},
+  {"id": "seeds_leaderboard", "idea": "Seeds with intervals on AVBench rows", "files": ["avlab/twins.py"], "b": 5, "e": 45, "U": 3, "R": 3, "p": 0.7, "checks": [], "n": 0, "Q": 0.89, "dropped": "b+e > 40 min"},
+  {"id": "av_share_fog", "idea": "Half-AV city in a fog bank (AVs see through fog)", "files": ["avlab/"], "b": 8, "e": 12, "U": 1, "R": 4, "p": 0.6, "checks": [], "n": 0, "Q": 0.54, "dropped": "analysis on existing capabilities"},
+  {"id": "crash_partner", "idea": "Other party per crash-log row (backlog 1)", "files": ["avlab/crashlog.py", "xnet/sim.py"], "b": 30, "e": 5, "U": 4, "R": 2, "p": 0.4, "checks": ["crash detection happens inside step without storing the partner index; needs a diag output"], "n": 1, "Q": 0.54, "dropped": "needs a new diag output in xnet/ and 30+ min"},
+  {"id": "compliance_by_aggr", "idea": "Tie non-compliance to the existing aggressive-driver flag instead of a hash", "files": ["xnet/sim.py"], "b": 10, "e": 12, "U": 2, "R": 3, "p": 0.5, "checks": [], "n": 0, "Q": 0.64, "merged_into": "vsl_comply (a later variant)"}
+ ],
+ "rounds": [
+  {"round": 1, "pick": "vsl_comply", "why": "highest Q", "check": "grep vlim: single substitution point"},
+  {"round": 2, "pick": "vsl_comply", "why": "Q still dominant", "check": "State.t0 exists per slot: per-trip hash, no new state"},
+  {"round": 3, "pick": "vsl_comply", "why": "Q", "check": "quick run 27 s"}
+ ],
+ "prior_art": ["Hellinga & Mandelzys 2011, Impact of driver compliance on the safety and operational impacts of freeway variable speed limit systems, J. Transp. Eng. 137(4)", "Varotto et al. 2021, speed compliance with VSL sequences, Accident Analysis and Prevention"]
+}
