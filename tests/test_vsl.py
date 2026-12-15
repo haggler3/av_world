@@ -73,3 +73,24 @@ def test_full_compliance_is_inert_and_zero_compliance_is_no_limit():
     assert not _eq(on, none)
     half = _run(vsl_mask="fast", vsl=40 / 3.6, vsl_comply=0.5, seed=3, steps=300)
     assert not _eq(half, on) and not _eq(half, none)
+
+
+def test_fastest_ignore_flag():
+    """Behaviour.vsl_comply_fast: inert at full compliance, a different set of ignorers at c = 0.5."""
+    on = _run(vsl_mask="fast", vsl=40 / 3.6, seed=3, steps=300)
+    assert _eq(on, _run(vsl_mask="fast", vsl=40 / 3.6, vsl_comply=1.0, vsl_comply_fast=1.0, seed=3, steps=300))
+    none = _run(vsl_mask="fast", vsl=40 / 3.6, vsl_comply=0.0, seed=3, steps=300)
+    assert _eq(none, _run(vsl_mask="fast", vsl=40 / 3.6, vsl_comply=0.0, vsl_comply_fast=1.0, seed=3, steps=300))
+    rand = _run(vsl_mask="fast", vsl=40 / 3.6, vsl_comply=0.5, seed=3, steps=300)
+    fast = _run(vsl_mask="fast", vsl=40 / 3.6, vsl_comply=0.5, vsl_comply_fast=1.0, seed=3, steps=300)
+    assert not _eq(rand, fast)
+
+
+def test_vslwho_expected_rr_and_analyse():
+    from avlab import vslwho as W
+    assert abs(W.expected_rr(0.75, 0.0) - 1.0) < 1e-9          # b = 0: who ignores does not matter
+    assert 1.4 < W.expected_rr(0.75, 4) < 1.5 and W.expected_rr(0.75, 10) > W.expected_rr(0.5, 10) > 1.5
+    fake = {r: {"rand": (20, 1.0), "fast": (40, 1.0)} for r in ("fast", "city")} | {"slow": {"rand": (5, 1.0), "fast": (5, 1.0)}}
+    an = W.analyse(fake)
+    assert an["H1_fast_vs_rand_Ff"]["success"] and abs(an["H1_fast_vs_rand_Ff"]["rr"] - 2.0) < 1e-12
+    assert not an["S2_fast_vs_rand_Fs"]["holm_reject"]

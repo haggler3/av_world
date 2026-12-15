@@ -14,7 +14,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 3. **Visibility (rain, night)**: a per-copy sight distance that limits what drivers and AVs observe. AV half done 2026-11-23
    (`avlab.visibility`, the AV's leader is hidden beyond sight, optional phantom obstacle at the sight edge; no `xnet/` change).
    Human half done 2026-12-08 (`Behaviour.sight`, default off: leader, stop line / signal, crosswalk and parked van hidden
-   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Still open: sight at junction gap acceptance (cross traffic), a driver on a clear link seeing into a bank. Per-street speed limits done 2026-12-12 (`avlab.linkmask.set_limit`). Per-copy limits done 2026-12-13 (`Behaviour.vsl` with `J["link_vsl"]`, a fog-triggered variable limit). Partial compliance done 2026-12-14 (`Behaviour.vsl_comply`). Still open: compliance tied to driver type.
+   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Still open: sight at junction gap acceptance (cross traffic), a driver on a clear link seeing into a bank. Per-street speed limits done 2026-12-12 (`avlab.linkmask.set_limit`). Per-copy limits done 2026-12-13 (`Behaviour.vsl` with `J["link_vsl"]`, a fog-triggered variable limit). Partial compliance done 2026-12-14 (`Behaviour.vsl_comply`). Compliance tied to driver speed done 2026-12-15 (`Behaviour.vsl_comply_fast`). Still open: compliance tied to `aggr`.
 4. ~~**AV sensor noise**~~ (done 2026-11-20, second run: `avlab.sensornoise`, range / speed error and missed detections on the leader,
    per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
@@ -24,6 +24,10 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
 
 ## What to try next (running list)
+
+00000000000. **The fastest drivers ignore the fog limit** (2026-12-15): 2.67x (1.55 to 4.77) the fast-link crashes of a random
+   quarter ignoring it. Next: estimate the speed exponent $b$ with $c$ = 0.5 and 0.9 under both rules; ignoring tied to `aggr`;
+   a transition zone upstream of the bank; a vsl dose curve 30 to 56 km/h.
 
 0000000000. **Partial compliance with the fog limit** (2026-12-14): crash rate on fast fogged links fell linearly with the
    share who obey (155, 78.9, 39.7, 0 per 1000 veh-h at c = 0, 0.5, 0.75, 1); no extra cost from mixed speeds (S2 0.51,
@@ -143,6 +147,48 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
 
 ---
+
+## 2026-12-15 - Fog limit ignored by the fastest drivers
+What changed: a default-off simulator field, `Behaviour.vsl_comply_fast`, decides who ignores the fog speed limit. At 0 a
+random share $1-c$ of human drivers ignores it (the 2026-12-14 model); at 1 the fastest share $1-c$ does. New tools
+`avlab.vslwho` (experiment) and `avlab.vslwho_plot` (figure, GIF); tests in `tests/test_vsl.py`. Changed: `xnet/sim.py` (one
+field, two lines).
+Why: real drivers who ignore fog limits are the ones who already drive fast (Virginia I-77 fog VSL evaluations, VTRC
+[17-R4](https://vtrc.virginia.gov/reports/all-reports/17-r4/) and [19-R6](https://vtrc.virginia.gov/reports/all-reports/19-r6/));
+the 2026-12-14 run assumed they were a random draw.
+How it works:
+
+```
+v0f ~ U(0.9, 1.2) per human driver (buses 0.85)          # desired speed = v0f x link limit
+u = clip((v0f - 0.9) / 0.3, 0, 0.9999) if vsl_comply_fast else trip_u (hash of slot, trip start)
+on links of J["link_vsl"]: limit = link limit if (human and u >= c) else min(link limit, vsl)
+```
+
+Experiment (written before the run, `results/daily/2026-12-15/predictions.md`): Oakland, fog bank at 40 m sight on the 16
+fast links (Ff) and 158 matched 40 km/h links (Fs), 40 km/h limit on Ff, $c = 0.75$. Two arms in one program, 112 copies
+each, seed 15, 600 s: rand and fast. H1: $\mathrm{RR} = \lambda_\text{fast}(F_f)/\lambda_\text{rand}(F_f) > 1$, exact
+conditional Poisson test, two-sided $p < 0.05$. If a driver's fog crash rate scales as $v_{0f}^b$, the expected RR is
+$E[v^b \mid \text{top } 25\%]/E[v^b]$: 1.45 at $b = 4$, 2.12 at $b = 10$. Predicted about 2; power about 0.9 at 2.1.
+Secondary (Holm over 2): S1 the city, S2 the 40 km/h fogged links.
+
+Result:
+
+| region | random 25 % ignore | fastest 25 % ignore | RR (95 %) | p |
+|---|---|---|---|---|
+| Ff, 16 fast links (H1) | 19 crashes, 25.6 /1000 veh-h | 53, 68.4 | 2.67 (1.55 to 4.77) | 1.3e-4 |
+| whole city (S1) | 66, 7.6 | 89, 10.2 | 1.34 (0.96 to 1.87) | 0.077 (Holm n.s.) |
+| Fs, 40 km/h links (S2) | 23, 12.3 | 17, 9.2 | 0.74 (0.37 to 1.46) | 0.43 (Holm n.s.) |
+
+H1 met its bar: success. When the fastest quarter ignores the limit, the fast fogged links have 2.67 times the crashes of a
+random quarter ignoring it, at the same compliance. The 2026-12-14 estimate (39.7 per 1000 veh-h at $c = 0.75$) is
+therefore optimistic if non-compliance follows speed. Mean city speed hardly moved (15.98 vs 15.86 km/h). Default-off checks:
+per-copy counters of `avlab.speedcheck` identical before and after; speed median of 10 runs 2.332 s before, 2.362 s after
+(ratio 1.01; the two rounds gave 1.06 and 0.97, and the new line is not compiled without `J["link_vsl"]`).
+Limits: the point estimate is above the power model even at $b = 14$, but its interval (1.55 to 4.77) covers $b \gtrsim 5$; one
+seed. The run used `min(u, 0.9999)` before a fix clamped buses to $u = 0$; at $c = 0.75$ both give the same result.
+GIF: [docs/img/vslwho.gif](img/vslwho.gif). Figure: [docs/img/vslwho.png](img/vslwho.png).
+Next: tie ignoring to `aggr` (a second driver type); estimate $b$ directly with $c$ = 0.5 and 0.9 under both rules; a
+transition zone upstream of the bank.
 
 ## 2026-12-14 - Drivers who ignore the fog speed limit
 

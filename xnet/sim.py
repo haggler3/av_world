@@ -101,6 +101,11 @@ class Behaviour(NamedTuple):
     # obeys with probability vsl_comply, drawn once per trip from a hash of (slot, trip start); one who does not keeps the
     # link's normal limit as a desired-speed cap. AVs always obey. Entry speeds of new arrivals keep the limit.
     vsl_comply: float = 1.0
+    # who ignores the variable limit (read only with J["link_vsl"] and vsl_comply < 1): 0 = a random share (the hash draw
+    # above), 1 = the fastest drivers: a human driver ignores when the quantile of its desired-speed factor,
+    # u = clip((v0f - 0.9) / 0.3, 0, 1) (buses, v0f 0.85, count as slowest), is at least vsl_comply, so the top
+    # 1 - vsl_comply of the speed distribution keeps the old limit.
+    vsl_comply_fast: float = 0.0
 
 
 class Reward(NamedTuple):
@@ -486,7 +491,8 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     vl_eff = jnp.where(jnp.minimum(stop_gap, park_gap) < gap_lead_c, 0.0, v_lead)
     vlim = jnp.where(on_link, link_v[link], net["mov_cap"][mbox])
     if "link_vsl" in net:  # drivers who ignore the variable limit (Behaviour.vsl_comply < 1) keep the normal limit
-        vlim = jnp.where(on_link & ~st.av & (trip_u(st) >= beh.vsl_comply), net["link_v"][link], vlim)
+        u_c = jnp.where(beh.vsl_comply_fast > 0.5, jnp.clip((st.v0f - 0.9) / 0.3, 0.0, 0.9999), trip_u(st))
+        vlim = jnp.where(on_link & ~st.av & (u_c >= beh.vsl_comply), net["link_v"][link], vlim)
     cap_next = jnp.where(mv >= 0, net["mov_cap"][jnp.maximum(mv, 0)], 99.0)
     slow_in = jnp.where(yielder, 0.2, 0.35)  # drivers who will have to yield approach slowly
     v0 = jnp.minimum(vlim * st.v0f, jnp.where(on_link, cap_next + slow_in * jnp.maximum(dist, 0.0), 99.0))

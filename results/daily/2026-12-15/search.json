@@ -1,0 +1,165 @@
+{
+ "date": "2026-12-15",
+ "score": "Q = U R p / sqrt(b + e); select argmax Q + 1.2 p~ sqrt(N)/(1+n)",
+ "candidates": [
+  {
+   "id": "vsl_comply_fast",
+   "idea": "Non-compliance tied to driver type: the fastest share ignores the fog limit (Behaviour.vsl_comply_fast, default off)",
+   "files": "xnet/sim.py, avlab/vslwho.py",
+   "build_min": 10,
+   "exp_min": 12,
+   "prior": 0.55,
+   "U": 3,
+   "R": 4,
+   "Q": 1.407
+  },
+  {
+   "id": "comply_aggr",
+   "idea": "Non-compliance tied to the aggressive flag (p_aggressive drivers ignore)",
+   "files": "xnet/sim.py",
+   "build_min": 10,
+   "exp_min": 12,
+   "prior": 0.3,
+   "U": 3,
+   "R": 3,
+   "Q": 0.576
+  },
+  {
+   "id": "vsl_dose",
+   "idea": "VSL dose curve 30-56 km/h (no new capability, existing field)",
+   "files": "avlab/",
+   "build_min": 5,
+   "exp_min": 12,
+   "prior": 0.7,
+   "U": 1,
+   "R": 3,
+   "Q": 0.509
+  },
+  {
+   "id": "transition_zone",
+   "idea": "Limit on links upstream of the fog bank (a mask rule)",
+   "files": "avlab/linkmask.py",
+   "build_min": 10,
+   "exp_min": 12,
+   "prior": 0.4,
+   "U": 2,
+   "R": 3,
+   "Q": 0.512
+  },
+  {
+   "id": "gap_sight",
+   "idea": "Sight limit at junction gap acceptance (cross traffic hidden beyond sight)",
+   "files": "xnet/sim.py",
+   "build_min": 30,
+   "exp_min": 12,
+   "prior": 0.35,
+   "U": 4,
+   "R": 4,
+   "Q": 0.864
+  },
+  {
+   "id": "see_into_bank",
+   "idea": "Driver on a clear link sees into a fog bank (sight by position)",
+   "files": "xnet/sim.py",
+   "build_min": 25,
+   "exp_min": 12,
+   "prior": 0.35,
+   "U": 3,
+   "R": 3,
+   "Q": 0.518
+  },
+  {
+   "id": "speed_test",
+   "idea": "Backlog 5: a test that fails when 200 steps get >5 % slower",
+   "files": "tests/",
+   "build_min": 10,
+   "exp_min": 5,
+   "prior": 0.3,
+   "U": 3,
+   "R": 1,
+   "Q": 0.232
+  },
+  {
+   "id": "other_party",
+   "idea": "Backlog 1: the other party of each crash row in avlab.crashlog",
+   "files": "avlab/crashlog.py",
+   "build_min": 20,
+   "exp_min": 10,
+   "prior": 0.5,
+   "U": 4,
+   "R": 2,
+   "Q": 0.73
+  },
+  {
+   "id": "bench_seeds",
+   "idea": "Backlog 6: seeds with intervals on every AVBench row",
+   "files": "avlab/twins.py",
+   "build_min": 10,
+   "exp_min": 45,
+   "prior": 0.6,
+   "U": 3,
+   "R": 3,
+   "Q": 0.728
+  },
+  {
+   "id": "half_av_fog",
+   "idea": "A half-AV city in a fog bank (AVs see through fog)",
+   "files": "avlab/",
+   "build_min": 10,
+   "exp_min": 12,
+   "prior": 0.5,
+   "U": 2,
+   "R": 4,
+   "Q": 0.853
+  }
+ ],
+ "checks": [
+  {
+   "round": 1,
+   "id": "vsl_comply_fast",
+   "check": "grep: compliance draw is one line (xnet/sim.py vlim with trip_u); v0f = 0.9 + 0.3 u for humans, 0.85 buses, 1 AVs",
+   "outcome": "hook exists, 2-line change",
+   "prior_after": 0.55
+  },
+  {
+   "round": 2,
+   "id": "vsl_comply_fast",
+   "check": "5-line paper model: RR = E[v^b | top 1-c] / E[v^b]: 1.28 / 1.45 at b = 4 (c = 0.5 / 0.75), 1.61 / 2.12 at b = 10; 2026-12-13 implies b about 10",
+   "outcome": "powered at c = 0.75 with 112 copies per arm if b >= 8; choose c = 0.75",
+   "prior_after": 0.5
+  },
+  {
+   "round": 3,
+   "id": "gap_sight",
+   "check": "grep junction gap acceptance (tcrit line): gap is a time-to-arrival of cross traffic, sight would need a distance per conflicting movement",
+   "outcome": "build > 30 min, dropped for today",
+   "prior_after": 0.25
+  }
+ ],
+ "kept": "vsl_comply_fast",
+ "dropped": {
+  "comply_aggr": "smaller and unknown effect; shares the hook with the kept idea (next day)",
+  "vsl_dose": "re-runs an existing capability on new settings",
+  "transition_zone": "a mask rule only, little new capability",
+  "gap_sight": "build too long for today (check 3)",
+  "see_into_bank": "build too long",
+  "speed_test": "timing tests are noisy in CI",
+  "other_party": "no clean experiment in the time",
+  "bench_seeds": "over 40 min",
+  "half_av_fog": "no new capability"
+ },
+ "prior_art": [
+  "Virginia I-77 fog VSL evaluations, VTRC 17-R4 and 19-R6 (https://vtrc.virginia.gov/reports/all-reports/19-r6/)",
+  "Optimal VSL control under fog, arXiv 2107.14406"
+ ],
+ "result": {
+  "H1_RR_fast_vs_rand_Ff": {
+   "rr": 2.6670532659727573,
+   "lo": 1.5531867180966765,
+   "hi": 4.770695666694695,
+   "p": 0.0001299745505221765,
+   "success": true
+  },
+  "success": true
+ }
+}
