@@ -499,6 +499,15 @@
     </div>
 
     <div class="result">
+      <figure><img width="666" height="384" src="img/foggap.gif" alt="Animation: one Oakland junction in 30 metre fog, replayed twice from the same state; on the left the waiting driver's gap check sees all cross traffic and there is no crash, on the right it sees only 30 metres and a crossing crash follows" loading="lazy"></figure>
+      <div class="text">
+        <div><h3>Fog hides cross traffic at junctions</h3>
+          <p>A new simulator field, <code>Behaviour.sight_gap</code> (off by default), lets fog reach the gap a driver accepts at a junction: in 30&nbsp;m fog a driver counts only the cross traffic within 30&nbsp;m. Junction crossing crashes rose from 13 to 135 (rate ratio 10.4, 95&nbsp;% 5.86&ndash;20.0, p 9.5e-27, pre-registered) and the city's crashes doubled (1.99&times;, 1.66&ndash;2.39). Before today, fog only hid what lay straight ahead.
+            <a href="https://github.com/haggler3/av_world/blob/main/docs/DAILY.md">the tests and numbers</a> &middot; <a href="img/foggap.png">figure</a>.</p></div>
+      </div>
+    </div>
+
+    <div class="result">
       <figure><img width="748" height="432" src="img/vslwho.gif" alt="Animation: the same Oakland street in 40 metre fog with a 40 km/h fog limit that a quarter of drivers ignore, replayed with the same random key; on the left a random quarter ignores it, on the right the fastest quarter does, and a fast driver crashes" loading="lazy"></figure>
       <div class="text">
         <div><h3>When the fastest drivers ignore the fog limit</h3>
