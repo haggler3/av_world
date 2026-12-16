@@ -106,6 +106,10 @@ class Behaviour(NamedTuple):
     # u = clip((v0f - 0.9) / 0.3, 0, 1) (buses, v0f 0.85, count as slowest), is at least vsl_comply, so the top
     # 1 - vsl_comply of the speed distribution keeps the old limit.
     vsl_comply_fast: float = 0.0
+    # sight at junction gap acceptance (0 = off, read only when sight > 0): a fogged human driver about to enter a junction
+    # judges the gap only against cross traffic that is within `sight` of the junction; an arriving car farther away is
+    # invisible and does not count as arriving (cars already in the box and drivers waiting at the line are still seen).
+    sight_gap: float = 0.0
 
 
 class Reward(NamedTuple):
@@ -369,6 +373,9 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
         return jnp.minimum((jnp.sqrt(st.v ** 2 + 3.0 * jnp.maximum(d, 0)) - st.v) / 1.5, d / jnp.maximum(st.v, 0.1))
 
     tarr_m = jnp.full(Mv, big).at[jnp.where(coming, mv, Mv)].min(t_at(dist), mode="drop")
+    # Behaviour.sight_gap: the same arrival times, counting only cars within sight of the junction
+    r_vis = jnp.where((beh.sight_gap > 0.0) & (beh.sight > 0.0), beh.sight, big)
+    tvis_m = jnp.full(Mv, big).at[jnp.where(coming & (dist <= r_vis), mv, Mv)].min(t_at(dist), mode="drop")
     # look further upstream: cars in the box or on the link before, heading for a junction one link ahead
     up_m = jnp.where(on_link, jnp.maximum(mv, 0), mbox)
     up_ok = alive & (in_box | (on_link & (mv >= 0) & (s_state >= 1) & ~stop_sign & (st.v > 1.0)))
@@ -380,6 +387,7 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     d2 = jnp.where(on_link, dist + net["mov_len"][up_m], dist) + net["link_len"][B]
     coming2 = up_ok & (m2 >= 0) & (d2 < 200) & (sig[B] >= 1) & ~net["link_stop"][B]
     tarr_m = tarr_m.at[jnp.where(coming2, m2, Mv)].min(t_at(d2), mode="drop")
+    tvis_m = tvis_m.at[jnp.where(coming2 & (d2 <= r_vis), m2, Mv)].min(t_at(d2), mode="drop")
     # and one junction further (fast traffic through two closely spaced junctions)
     m2c = jnp.maximum(m2, 0)
     B2 = net["mov_out"][m2c]
@@ -389,6 +397,7 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     d3 = d2 + net["mov_len"][m2c] + net["link_len"][B2]
     coming3 = coming2 & (m3 >= 0) & (d3 < 250) & (sig[B2] >= 1) & ~net["link_stop"][B2]
     tarr_m = tarr_m.at[jnp.where(coming3, m3, Mv)].min(t_at(d3), mode="drop")
+    tvis_m = tvis_m.at[jnp.where(coming3 & (d3 <= r_vis), m3, Mv)].min(t_at(d3), mode="drop")
     wfirst_m = jnp.full(Mv, -1.0).at[jnp.where(waiting & yielder, mv, Mv)].max(wait_t, mode="drop")
     # box occupancy before / at each conflict point
     ci = net["mov_c"][mbox]  # [N, KC]
@@ -407,7 +416,11 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     tcrit = (jnp.where(turn == 0, 4.5, 4.0) + jnp.where(stop_sign, 1.0, 0.0)) * jnp.where(st.aggr, 0.65, 1.0) * jnp.where(st.av, st.gsc, 1.0)
     higher = pr_m[other_m] > pr_i[:, None]
     equal = pr_m[other_m] == pr_i[:, None]
-    arriving = (higher | (equal & (other_m < mv[:, None]))) & (tarr_m[other_m] < tcrit[:, None] + jnp.where(st.v[:, None] < 1.0, 1.0, 0.0))
+    fog_gap = (beh.sight_gap > 0.0) & (beh.sight > 0.0) & ~st.av
+    if "link_fog" in net:
+        fog_gap = fog_gap & net["link_fog"][jnp.where(on_link, link, net["mov_in"][mbox])]
+    t_other = jnp.where(fog_gap[:, None], tvis_m[other_m], tarr_m[other_m])
+    arriving = (higher | (equal & (other_m < mv[:, None]))) & (t_other < tcrit[:, None] + jnp.where(st.v[:, None] < 1.0, 1.0, 0.0))
     w_other = wfirst_m[other_m]
     first_other = (equal & (w_other >= 0) & ((w_other > wait_t[:, None]) | ((w_other == wait_t[:, None]) & (other_m < mv[:, None])))) | \
         (higher & (w_other >= 0))  # a higher-priority driver waiting at the line goes first

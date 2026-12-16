@@ -14,7 +14,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 3. **Visibility (rain, night)**: a per-copy sight distance that limits what drivers and AVs observe. AV half done 2026-11-23
    (`avlab.visibility`, the AV's leader is hidden beyond sight, optional phantom obstacle at the sight edge; no `xnet/` change).
    Human half done 2026-12-08 (`Behaviour.sight`, default off: leader, stop line / signal, crosswalk and parked van hidden
-   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Still open: sight at junction gap acceptance (cross traffic), a driver on a clear link seeing into a bank. Per-street speed limits done 2026-12-12 (`avlab.linkmask.set_limit`). Per-copy limits done 2026-12-13 (`Behaviour.vsl` with `J["link_vsl"]`, a fog-triggered variable limit). Partial compliance done 2026-12-14 (`Behaviour.vsl_comply`). Compliance tied to driver speed done 2026-12-15 (`Behaviour.vsl_comply_fast`). Still open: compliance tied to `aggr`.
+   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Sight at junction gap acceptance done 2026-12-16 (`Behaviour.sight_gap`). Still open: a driver on a clear link seeing into a bank. Per-street speed limits done 2026-12-12 (`avlab.linkmask.set_limit`). Per-copy limits done 2026-12-13 (`Behaviour.vsl` with `J["link_vsl"]`, a fog-triggered variable limit). Partial compliance done 2026-12-14 (`Behaviour.vsl_comply`). Compliance tied to driver speed done 2026-12-15 (`Behaviour.vsl_comply_fast`). Still open: compliance tied to `aggr`.
 4. ~~**AV sensor noise**~~ (done 2026-11-20, second run: `avlab.sensornoise`, range / speed error and missed detections on the leader,
    per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
@@ -24,6 +24,10 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
 
 ## What to try next (running list)
+
+000000000000. **Fog hides cross traffic at junctions** (2026-12-16): junction crashes 10.4x (5.86 to 20.0) when fogged
+   drivers judge gaps only within 30 m. Next: a cautious gap rule in fog (wait or creep when the visible stretch is shorter
+   than $v\,t_\text{crit}$); a junction-crash sight dose curve 20 to 80 m; AVs as cross traffic in a half-AV fogged city.
 
 00000000000. **The fastest drivers ignore the fog limit** (2026-12-15): 2.67x (1.55 to 4.77) the fast-link crashes of a random
    quarter ignoring it. Next: estimate the speed exponent $b$ with $c$ = 0.5 and 0.9 under both rules; ignoring tied to `aggr`;
@@ -147,6 +151,60 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
 
 ---
+
+## 2026-12-16 - Fog hides cross traffic at junction gaps
+What changed: a default-off simulator field, `Behaviour.sight_gap`, extends fog to gap acceptance. With it on, a fogged
+human driver about to enter a junction counts a car on a conflicting approach as arriving only if that car is within
+`sight` metres of the junction. Cars already in the box and drivers waiting at the line are still seen. New tools
+`avlab.foggap` (experiment) and `avlab.foggap_plot` (figure, GIF); tests in `tests/test_foggap.py`. Changed: `xnet/sim.py`
+(one field, eight lines).
+Why: until today fog hid only what lay on a driver's own path, so a driver in 30 m fog still judged gaps against cars
+150 m away. Road design asks for the opposite: the intersection sight triangle needs $d_\text{ISD} = v_\text{major}\,t_g$
+of clear view, with $t_g \approx 7.5$ s for a left turn from a stop (AASHTO Green Book ch. 9; NASEM *Human Factors
+Guidelines for Road Systems*, 3rd ed., 2025). Weather also changes left-turn gap choice (Yan and Radwan 2008, TRR 2257).
+How it works:
+
+```
+for each movement m:  t_arr[m]  = min over cars arriving on m (up to 3 junctions upstream) of time to the line
+                      t_vis[m]  = the same min, over cars whose distance d to the line is <= r
+                      r = sight if (sight_gap > 0 and sight > 0) else 1e9
+fogged = human and sight_gap > 0 and sight > 0 (and on a link of J["link_fog"] when that mask exists)
+for each conflict of my move with movement m:  arriving = higher priority and (t_vis[m] if fogged else t_arr[m]) < t_crit
+gap_ok = no conflict is occupied, arriving, or held by a driver who was waiting first
+```
+
+Experiment (written before the run, `results/daily/2026-12-16/predictions.md`): Oakland, three arms in one compiled
+program, 48 copies each, seed 16, 120 s warm-up, 600 s measured: clear, fog at 30 m sight, fog at 30 m with `sight_gap`.
+Junction crashes $k$ = angle + left-turn. H1: $\mathrm{RR} = \lambda_\text{gap}/\lambda_\text{fog} > 1$ with
+$\lambda = k / t$ per vehicle-hour $t$; exact conditional Poisson test, two-sided $p < 0.05$. Expected RR 4 with
+$k_\text{fog} \approx 6$; power about 0.86. Secondary (Holm over 2): S1 all crashes, gap vs fog; S2 junction crashes,
+fog vs clear.
+
+Result (`results/foggap/foggap.json`):
+
+| arm | junction crashes | per 1000 veh-h | all crashes | per 1000 veh-h | speed km/h |
+|---|---|---|---|---|---|
+| clear | 8 | 2.14 | 27 | 7.2 | 15.74 |
+| fog 30 m | 13 | 3.48 | 185 | 49.5 | 15.53 |
+| fog 30 m + sight_gap | 135 | 36.06 | 369 | 98.6 | 15.39 |
+
+| test | RR (95 %) | p |
+|---|---|---|
+| H1 junction, gap vs fog | 10.4 (5.86 to 20.0) | 9.5e-27 |
+| S1 all crashes, gap vs fog | 1.99 (1.66 to 2.39) | 4.3e-15 (Holm: reject) |
+| S2 junction, fog vs clear | 1.63 (0.62 to 4.52) | 0.29 (Holm: n.s.) |
+
+H1 met its bar: success. When fog also hides cross traffic, junction crossing crashes rise tenfold and the city's crash
+count doubles; the extra crashes are left-turn (112 vs 10) and angle (23 vs 3) impacts, plus rear-ends (49 vs 5) and
+merges (24 vs 7) behind them, while pedestrian strikes do not change (158 vs 159). S2 confirms that before today fog
+did not reach the gap check. Default-off checks: per-copy counters for a fixed seed identical before and after (default,
+`sight` 30 m, `sight` 40 m with `fog_adapt`); `avlab.speedcheck` median 2.209 s before, 2.238 s after (ratio 1.013).
+Limits: drivers in this model keep their normal critical gap $t_\text{crit}$ (4.0 to 5.5 s) in fog and do not wait
+longer for a clear view, so 10x is an upper bound for drivers who do not compensate; one seed, one sight distance.
+GIF: [docs/img/foggap.gif](img/foggap.gif) (same state, two gap checks). Figure: [docs/img/foggap.png](img/foggap.png).
+Next: a cautious gap rule in fog (accept only if the visible stretch covers $v\,t_\text{crit}$, else creep and wait);
+a sight dose curve 20 to 80 m for junction crashes; AVs as the hidden cross traffic (does a half-AV city help when the
+AVs see through fog?).
 
 ## 2026-12-15 - Fog limit ignored by the fastest drivers
 What changed: a default-off simulator field, `Behaviour.vsl_comply_fast`, decides who ignores the fog speed limit. At 0 a

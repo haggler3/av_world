@@ -1,0 +1,179 @@
+{
+ "date": "2026-12-16",
+ "formula": "Q = U R p / sqrt(b+e); pick argmax Q + 1.2 p~ sqrt(N)/(1+n)",
+ "candidates": [
+  {
+   "name": "sight_gap",
+   "idea": "Fog hides arriving cross traffic from a driver judging a junction gap (Behaviour.sight_gap, default off)",
+   "files": "xnet/sim.py, avlab/foggap.py",
+   "build_min": 15,
+   "exp_min": 12,
+   "prior": 0.6,
+   "U": 4,
+   "R": 4,
+   "Q": 1.848,
+   "check": "grep: arrival times tarr_m feed the gap check (sim.py ~l.405), distances available; quick run 4 copies: 4 vs 0 junction crashes",
+   "outcome": "kept",
+   "n_checks": 3,
+   "Q_final": 3.609
+  },
+  {
+   "name": "speed_test",
+   "idea": "Failing speed benchmark in tests/ (backlog 5)",
+   "files": "tests/test_speed.py",
+   "build_min": 8,
+   "exp_min": 3,
+   "prior": 0.7,
+   "U": 3,
+   "R": 2,
+   "Q": 1.266,
+   "check": "avlab.speedcheck exists; timing noise on shared CPU ~5% (2.01-2.30 s in today's runs) would make a 5% bar flaky",
+   "outcome": "dropped: flaky bar",
+   "n_checks": 0,
+   "Q_final": 1.266
+  },
+  {
+   "name": "vsl_aggr",
+   "idea": "Ignoring the fog limit tied to aggr drivers",
+   "files": "xnet/sim.py",
+   "build_min": 10,
+   "exp_min": 12,
+   "prior": 0.6,
+   "U": 2,
+   "R": 2,
+   "Q": 0.512,
+   "check": "hook exists (u_c in vsl block)",
+   "outcome": "dropped: 4th day of the vsl series, small unlock",
+   "n_checks": 0,
+   "Q_final": 0.512
+  },
+  {
+   "name": "transition_zone",
+   "idea": "VSL transition zone upstream of a fog bank",
+   "files": "avlab/linkmask.py",
+   "build_min": 15,
+   "exp_min": 12,
+   "prior": 0.4,
+   "U": 2,
+   "R": 3,
+   "Q": 0.462,
+   "check": "needs upstream-link mask builder",
+   "outcome": "dropped: lower Q",
+   "n_checks": 0,
+   "Q_final": 0.462
+  },
+  {
+   "name": "bank_lookin",
+   "idea": "Driver on a clear link sees into a fog bank only to sight",
+   "files": "xnet/sim.py",
+   "build_min": 20,
+   "exp_min": 12,
+   "prior": 0.4,
+   "U": 3,
+   "R": 3,
+   "Q": 0.636,
+   "check": "needs per-target link lookup of leader",
+   "outcome": "dropped: build > budget",
+   "n_checks": 0,
+   "Q_final": 0.636
+  },
+  {
+   "name": "seeds_leaderboard",
+   "idea": "AVBench rows with seeds and intervals",
+   "files": "avrl/",
+   "build_min": 10,
+   "exp_min": 45,
+   "prior": 0.7,
+   "U": 3,
+   "R": 3,
+   "Q": 0.849,
+   "check": "45 min of compute",
+   "outcome": "dropped: > 40 min",
+   "n_checks": 0,
+   "Q_final": 0.849
+  },
+  {
+   "name": "crash_other_party",
+   "idea": "Crash log rows carry the other party",
+   "files": "avlab/crashlog.py",
+   "build_min": 20,
+   "exp_min": 5,
+   "prior": 0.5,
+   "U": 4,
+   "R": 2,
+   "Q": 0.8,
+   "check": "needs pairing inside step(diag)",
+   "outcome": "dropped: lower R",
+   "n_checks": 0,
+   "Q_final": 0.8
+  },
+  {
+   "name": "twin_junction",
+   "idea": "Twin divergence: count junction-box handoffs over all kicks",
+   "files": "avlab/twintrace.py",
+   "build_min": 10,
+   "exp_min": 15,
+   "prior": 0.5,
+   "U": 2,
+   "R": 2,
+   "Q": 0.4,
+   "check": "",
+   "outcome": "dropped: analysis only, not foundational",
+   "n_checks": 0,
+   "Q_final": 0.4
+  },
+  {
+   "name": "night_ped",
+   "idea": "Night: pedestrians visible at a shorter range than cars",
+   "files": "xnet/sim.py",
+   "build_min": 15,
+   "exp_min": 12,
+   "prior": 0.5,
+   "U": 3,
+   "R": 3,
+   "Q": 0.866,
+   "check": "ped targets enter stop_gap; separable",
+   "outcome": "dropped: overlap with sight; next candidate",
+   "n_checks": 0,
+   "Q_final": 0.866
+  },
+  {
+   "name": "scooter",
+   "idea": "A new road user: e-scooter on the bike lane logic",
+   "files": "xnet/sim.py",
+   "build_min": 35,
+   "exp_min": 10,
+   "prior": 0.3,
+   "U": 3,
+   "R": 3,
+   "Q": 0.402,
+   "check": "kind table has 4 kinds",
+   "outcome": "dropped: > 40 min",
+   "n_checks": 0,
+   "Q_final": 0.402
+  }
+ ],
+ "rounds": [
+  {
+   "round": 1,
+   "pick": "sight_gap",
+   "score": 1.986
+  },
+  {
+   "round": 2,
+   "pick": "sight_gap",
+   "score": 2.379
+  },
+  {
+   "round": 3,
+   "pick": "sight_gap",
+   "score": 2.953
+  }
+ ],
+ "kept": "sight_gap",
+ "citations": [
+  "AASHTO Green Book ch. 9 intersection sight distance, t_g 7.5 s left turn from stop (NCHRP 383)",
+  "Human Factors Guidelines for Road Systems, 3rd ed. (2025), NASEM, ch. on intersection sight distance",
+  "Yan & Radwan (2008), Impact of inclement weather on left-turn gap acceptance, TRR 2257"
+ ]
+}
