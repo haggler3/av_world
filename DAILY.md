@@ -14,7 +14,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 3. **Visibility (rain, night)**: a per-copy sight distance that limits what drivers and AVs observe. AV half done 2026-11-23
    (`avlab.visibility`, the AV's leader is hidden beyond sight, optional phantom obstacle at the sight edge; no `xnet/` change).
    Human half done 2026-12-08 (`Behaviour.sight`, default off: leader, stop line / signal, crosswalk and parked van hidden
-   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Sight at junction gap acceptance done 2026-12-16 (`Behaviour.sight_gap`). Still open: a driver on a clear link seeing into a bank. Per-street speed limits done 2026-12-12 (`avlab.linkmask.set_limit`). Per-copy limits done 2026-12-13 (`Behaviour.vsl` with `J["link_vsl"]`, a fog-triggered variable limit). Partial compliance done 2026-12-14 (`Behaviour.vsl_comply`). Compliance tied to driver speed done 2026-12-15 (`Behaviour.vsl_comply_fast`). Still open: compliance tied to `aggr`.
+   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Sight at junction gap acceptance done 2026-12-16 (`Behaviour.sight_gap`); a wait before accepting a gap in fog 2026-12-17 (`Behaviour.gap_wait`). Still open: a driver on a clear link seeing into a bank. Per-street speed limits done 2026-12-12 (`avlab.linkmask.set_limit`). Per-copy limits done 2026-12-13 (`Behaviour.vsl` with `J["link_vsl"]`, a fog-triggered variable limit). Partial compliance done 2026-12-14 (`Behaviour.vsl_comply`). Compliance tied to driver speed done 2026-12-15 (`Behaviour.vsl_comply_fast`). Still open: compliance tied to `aggr`.
 4. ~~**AV sensor noise**~~ (done 2026-11-20, second run: `avlab.sensornoise`, range / speed error and missed detections on the leader,
    per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
@@ -25,7 +25,11 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 
 ## What to try next (running list)
 
-000000000000. **Fog hides cross traffic at junctions** (2026-12-16): junction crashes 10.4x (5.86 to 20.0) when fogged
+0000000000000. **Look twice in fog** (2026-12-17): a 3 s wait cut junction crashes per km to 0.68x (0.49 to 0.93) but slowed
+   the city 24 % and all crashes per km rose 1.19x (1.01 to 1.40, Holm n.s.), with pedestrian strikes 121 to 166. Next: where
+   the extra pedestrian strikes happen (`avlab.crashlog`); a wait only when sight < $v\,t_\text{crit}$; AVs as fogged cross traffic.
+
+~~000000000000.~~ (cautious gap rule done 2026-12-17 as `gap_wait`) **Fog hides cross traffic at junctions** (2026-12-16): junction crashes 10.4x (5.86 to 20.0) when fogged
    drivers judge gaps only within 30 m. Next: a cautious gap rule in fog (wait or creep when the visible stretch is shorter
    than $v\,t_\text{crit}$); a junction-crash sight dose curve 20 to 80 m; AVs as cross traffic in a half-AV fogged city.
 
@@ -151,6 +155,66 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
 
 ---
+
+## 2026-12-17 - Look twice in fog before accepting a gap
+What changed: a default-off simulator field, `Behaviour.gap_wait` [s], read only with `sight_gap` > 0 and `sight` > 0. A
+fogged human driver who must yield (stop sign, left turn, right on red) accepts a gap only after standing at the line for
+`gap_wait` seconds; cars that come into sight during the wait block the gap as before. New tools `avlab.foglook`
+(experiment) and `avlab.foglook_plot` (figure, GIF); `avlab.foggap_plot.gif` now takes any two arms; tests in
+`tests/test_foglook.py`. Changed: `xnet/sim.py` (one field, two lines).
+Why: the 2026-12-16 run showed that hiding cross traffic beyond sight raises junction crashes tenfold. The usual advice for
+a blind junction is to stop, wait and look again; road design gives a minor-road driver $v\,t_g$ of clear view with
+$t_g \approx 7.5$ s (Harwood et al., NCHRP 2000; NASEM *Human Factors Guidelines for Road Systems*, 3rd ed., 2025), and
+left turners with a sight problem accept shorter gaps in the field (HKU study, hub.hku.hk/10722/231699). No study we found
+tests a wait in fog.
+How it works:
+
+```
+yielder  = stop sign or left turn or (right turn on red)
+wait_t   = seconds this driver has stood at the line (existing counter)
+fogged   = human and sight_gap > 0 and sight > 0 (and on a fogged link when J["link_fog"] exists)
+gap_ok   = (as on 2026-12-16: no conflict occupied, arriving within sight, or held by an earlier waiter)
+gap_ok   = gap_ok and not (gap_wait > 0 and fogged and yielder and wait_t < gap_wait)
+```
+
+The physics prior was against it. At the moment of acceptance a car just beyond sight $s$ still arrives in $s / v$ seconds
+(2.7 s for 30 m at 40 km/h), however long the driver waited.
+
+Experiment (written before the run, `results/daily/2026-12-17/predictions.md`): Oakland, one compiled program, three arms of
+48 copies, seed 17, 120 s warm-up, 600 s measured. All arms at 30 m sight with `sight_gap`; `gap_wait` 0, 3 and 6 s.
+Junction crashes $k$ = angle + left-turn; rate $\lambda = k / x$ per vehicle-km $x$. Exposure is distance because the quick
+probe showed the wait slows the city, and a slower city has fewer crashes per hour for unrelated reasons.
+H1: $\mathrm{RR} = \lambda_{3\,\text{s}} / \lambda_{0} < 1$, exact conditional Poisson test, two-sided $p < 0.05$. Expected RR
+0.6 with $k_0 \approx 130$; $k \ge 2(1.96 + 0.84)^2 / (\log 0.6)^2 = 60$ per arm gives power above 0.9. Secondary (Holm over
+2): S1 all crashes per km, 3 s vs 0; S2 junction crashes per km, 6 s vs 3 s.
+
+Result (`results/foglook/foglook.json`):
+
+| arm | junction crashes | per 1000 veh-km | all crashes | per 1000 veh-km | pedestrian | speed km/h | trips finished |
+|---|---|---|---|---|---|---|---|
+| no look | 113 | 1.94 | 300 | 5.16 | 121 | 15.58 | 21444 |
+| look 3 s | 65 | 1.32 | 303 | 6.13 | 166 | 11.79 | 15604 |
+| look 6 s | 63 | 1.49 | 258 | 6.09 | 152 | 9.51 | 11901 |
+
+| test | RR (95 %) | p |
+|---|---|---|
+| H1 junction per km, 3 s vs 0 | 0.68 (0.49 to 0.93) | 0.013 |
+| S1 all crashes per km, 3 s vs 0 | 1.19 (1.01 to 1.40) | 0.034 (Holm: n.s.) |
+| S2 junction per km, 6 s vs 3 s | 1.13 (0.79 to 1.62) | 0.54 (Holm: n.s.) |
+| junction per vehicle-hour, 3 s vs 0 (reported, not tested) | 0.51 (0.37 to 0.70) | 1.6e-5 |
+
+H1 met its bar: success. A 3 s look cut junction crossing crashes per km by a third, but the city slowed by 24 % (38.9 % at
+6 s), finished 27 % fewer trips, and all crashes per km went up, not down: pedestrian strikes rose from 121 to 166 while
+the junction crashes fell. A longer wait bought nothing more. Default-off checks: per-copy counters, positions and speeds
+for a fixed seed identical before and after (default, `sight` 30 m with `sight_gap`, `sight` 40 m with `fog_adapt`);
+`avlab.speedcheck` median 1.370 s before, 1.270 s after (ratio 0.93).
+Limits: one seed, one sight distance, one city. The rise in pedestrian strikes is a secondary that missed Holm and its cause
+is not shown (queues behind waiting drivers, or more time near crosswalks, are guesses). The wait applies to every fogged
+yielder, including those with a clear view in practice.
+GIF: [docs/img/foglook.gif](img/foglook.gif) (same state, two yield rules). Figure: [docs/img/foglook.png](img/foglook.png).
+Next: split the extra pedestrian strikes by site (crash log: at the junction's crosswalks or mid-block behind queues); a
+wait that applies only when the visible stretch is shorter than $v\,t_\text{crit}$; AVs as cross traffic in a half-AV
+fogged city.
 
 ## 2026-12-16 - Fog hides cross traffic at junction gaps
 What changed: a default-off simulator field, `Behaviour.sight_gap`, extends fog to gap acceptance. With it on, a fogged
