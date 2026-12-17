@@ -110,6 +110,10 @@ class Behaviour(NamedTuple):
     # judges the gap only against cross traffic that is within `sight` of the junction; an arriving car farther away is
     # invisible and does not count as arriving (cars already in the box and drivers waiting at the line are still seen).
     sight_gap: float = 0.0
+    # look twice in fog (0 = off, read only with sight_gap > 0 and sight > 0) [s]: a fogged human driver who must yield
+    # (stop sign, left turn, right on red) accepts a gap only after standing at the line for gap_wait seconds; cars that
+    # come into sight during the wait block the gap as usual. Drivers too fast to stop before the line are unaffected.
+    gap_wait: float = 0.0
 
 
 class Reward(NamedTuple):
@@ -425,6 +429,8 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     first_other = (equal & (w_other >= 0) & ((w_other > wait_t[:, None]) | ((w_other == wait_t[:, None]) & (other_m < mv[:, None])))) | \
         (higher & (w_other >= 0))  # a higher-priority driver waiting at the line goes first
     gap_ok = ~(valid & (occ | arriving | first_other)).any(1)
+    # Behaviour.gap_wait: a fogged yielder looks twice (stands at the line gap_wait s) before it accepts a gap
+    gap_ok = gap_ok & ~((beh.gap_wait > 0.0) & fog_gap & yielder & (wait_t < beh.gap_wait))
     # crosswalks
     leg_in = net["link_leg_in"][link]
     leg_out = jnp.where(mv >= 0, net["link_leg_out"][net["mov_out"][jnp.maximum(mv, 0)]], -1)

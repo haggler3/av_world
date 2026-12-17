@@ -1,0 +1,178 @@
+{
+ "date": "2026-12-17",
+ "formula": "Q = U R p / sqrt(b + e); pick argmax Q + 1.2 p~ sqrt(N) / (1 + n)",
+ "web": [
+  "NASEM, Human Factors Guidelines for Road Systems, 3rd ed. (2025), intersection sight distance chapter: https://www.nationalacademies.org/read/29158/chapter/14",
+  "Harwood et al. (NCHRP, 2000): critical gaps behind the 7.5 s intersection sight distance rule for passenger cars at stop control",
+  "Field study at a signalized intersection: left-turn drivers with a sight-distance problem accepted smaller gaps and caused more conflicts: https://hub.hku.hk/bitstream/10722/231699/1/Content.pdf",
+  "No study found that tests a 'stop and look again' wait in fog; naturalistic data show waits over ~9 s raise the probability of accepting a gap (MSU thesis): https://d.lib.msu.edu/etd/7830/FULL_TEXT/view"
+ ],
+ "candidates": [
+  {
+   "key": "gap_wait",
+   "idea": "Look twice in fog: Behaviour.gap_wait, a fogged yielder stands at the line W s before accepting a gap (default off)",
+   "files": "xnet/sim.py, avlab/foglook.py",
+   "build_min": 10,
+   "exp_min": 8,
+   "prior": 0.55,
+   "U": 4,
+   "R": 4,
+   "Q": 2.074,
+   "n": 2,
+   "checks": [
+    "grep: wait_t, yielder and fog_gap exist in xnet/sim.py gap acceptance (hook present, ~2 lines)",
+    "quick run (8 copies x 300 s): junction crashes 10 -> 5 (look 3 s) -> 3 (look 6 s); speed cost 16 % and 30 %; prior kept at 0.55, switched exposure to vehicle-km"
+   ],
+   "status": "kept"
+  },
+  {
+   "key": "gap_phantom",
+   "idea": "Cautious gap rule: a fogged driver assumes a hidden car at the sight edge at c x limit (default off)",
+   "files": "xnet/sim.py",
+   "build_min": 12,
+   "exp_min": 8,
+   "prior": 0.1,
+   "U": 4,
+   "R": 4,
+   "Q": 0.358,
+   "n": 1,
+   "checks": [
+    "arithmetic: at sight 30 m, sight / v_limit = 2.7 s < t_crit 4.0-6.5 s for c = 1, so stopped drivers would never accept a gap (gridlock); c = 0.5 still blocks every stop-sign driver (5.4 s < 6.5 s); prior 0.35 -> 0.1"
+   ],
+   "status": "dropped: check shows gridlock at the sight distances that matter"
+  },
+  {
+   "key": "speed_test",
+   "idea": "Speed benchmark test in tests/ that fails at > 5 % slowdown (backlog 5)",
+   "files": "tests/, avlab/speedcheck.py",
+   "build_min": 8,
+   "exp_min": 3,
+   "prior": 0.7,
+   "U": 3,
+   "R": 2,
+   "Q": 1.266,
+   "n": 0,
+   "checks": [],
+   "status": "dropped: wall-clock spread in today's timing runs (1.36-1.54 s, 13 %) exceeds the 5 % bar, so a test would fail at random (observation, not a search round)"
+  },
+  {
+   "key": "comply_aggr",
+   "idea": "Fog-limit compliance tied to aggr (backlog 3 open item)",
+   "files": "xnet/sim.py",
+   "build_min": 10,
+   "exp_min": 8,
+   "prior": 0.5,
+   "U": 2,
+   "R": 3,
+   "Q": 0.707,
+   "n": 0,
+   "checks": [],
+   "status": "dropped: low unlock value"
+  },
+  {
+   "key": "bank_edge",
+   "idea": "A driver on a clear link sees into a fog bank (sight across the bank edge)",
+   "files": "xnet/sim.py",
+   "build_min": 20,
+   "exp_min": 8,
+   "prior": 0.4,
+   "U": 3,
+   "R": 3,
+   "Q": 0.68,
+   "n": 0,
+   "checks": [],
+   "status": "dropped: build time and lower prior"
+  },
+  {
+   "key": "sight_dose_junction",
+   "idea": "Junction-crash sight dose curve 20-80 m with sight_gap",
+   "files": "avlab/foggap.py",
+   "build_min": 3,
+   "exp_min": 10,
+   "prior": 0.8,
+   "U": 1,
+   "R": 3,
+   "Q": 0.666,
+   "n": 0,
+   "checks": [],
+   "status": "dropped: re-runs an old analysis on new settings (not foundational)"
+  },
+  {
+   "key": "av_cross",
+   "idea": "Half-AV city in fog: AVs as cross traffic that sees through fog",
+   "files": "avlab/",
+   "build_min": 8,
+   "exp_min": 10,
+   "prior": 0.5,
+   "U": 2,
+   "R": 4,
+   "Q": 0.943,
+   "n": 0,
+   "checks": [],
+   "status": "dropped: not a capability; keep as tomorrow's experiment"
+  },
+  {
+   "key": "bench_seeds",
+   "idea": "Seeds with intervals on every AVBench row (backlog 6)",
+   "files": "avrl/, avlab/twins.py",
+   "build_min": 10,
+   "exp_min": 45,
+   "prior": 0.6,
+   "U": 4,
+   "R": 3,
+   "Q": 0.971,
+   "n": 0,
+   "checks": [],
+   "status": "dropped: b+e > 40 min"
+  },
+  {
+   "key": "crash_partner",
+   "idea": "Other party of each crash in the crash log (backlog 1 open item)",
+   "files": "avlab/crashlog.py",
+   "build_min": 25,
+   "exp_min": 5,
+   "prior": 0.4,
+   "U": 4,
+   "R": 2,
+   "Q": 0.584,
+   "n": 0,
+   "checks": [],
+   "status": "dropped: build time too long for today"
+  },
+  {
+   "key": "transition_zone",
+   "idea": "VSL transition zone upstream of a fog bank",
+   "files": "xnet/sim.py, avlab/linkmask.py",
+   "build_min": 15,
+   "exp_min": 8,
+   "prior": 0.4,
+   "U": 2,
+   "R": 3,
+   "Q": 0.5,
+   "n": 0,
+   "checks": [],
+   "status": "dropped: low prior"
+  }
+ ],
+ "rounds": [
+  {
+   "round": 1,
+   "picked": "gap_wait",
+   "ucb": 2.074,
+   "check": "grep: wait_t, yielder and fog_gap exist in xnet/sim.py gap acceptance (hook present, ~2 lines)"
+  },
+  {
+   "round": 2,
+   "picked": "gap_wait",
+   "ucb": 2.116,
+   "check": "quick run (8 copies x 300 s): junction crashes 10 -> 5 (look 3 s) -> 3 (look 6 s); speed cost 16 % and 30 %; prior kept at 0.55, switched exposure to vehicle-km"
+  },
+  {
+   "round": 3,
+   "picked": "gap_phantom",
+   "ucb": 1.309,
+   "check": "arithmetic: at sight 30 m, sight / v_limit = 2.7 s < t_crit 4.0-6.5 s for c = 1, so stopped drivers would never accept a gap (gridlock); c = 0.5 still blocks every stop-sign driver (5.4 s < 6.5 s); prior 0.35 -> 0.1"
+  }
+ ],
+ "kept": "gap_wait"
+}

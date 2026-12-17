@@ -499,6 +499,15 @@
     </div>
 
     <div class="result">
+      <figure><img width="666" height="384" src="img/foglook.gif" alt="Animation: one Oakland junction in 30 metre fog, replayed twice from the same state; on the left drivers who must yield wait 3 seconds at the line and there is no crash, on the right they go at once and a crossing crash follows" loading="lazy"></figure>
+      <div class="text">
+        <div><h3>Look twice in fog</h3>
+          <p>A new simulator field, <code>Behaviour.gap_wait</code> (off by default), makes a fogged driver who must yield stand at the line before accepting a gap. With a 3&nbsp;s wait, junction crossing crashes per vehicle-km fell to 0.68&times; (95&nbsp;% 0.49&ndash;0.93, p 0.013, pre-registered), but all crashes per km rose 1.19&times; (1.01&ndash;1.40, not significant after Holm) and the city slowed by 24&nbsp;%. A 6&nbsp;s wait added nothing more.
+            <a href="https://github.com/haggler3/av_world/blob/main/docs/DAILY.md">the tests and numbers</a> &middot; <a href="img/foglook.png">figure</a>.</p></div>
+      </div>
+    </div>
+
+    <div class="result">
       <figure><img width="666" height="384" src="img/foggap.gif" alt="Animation: one Oakland junction in 30 metre fog, replayed twice from the same state; on the left the waiting driver's gap check sees all cross traffic and there is no crash, on the right it sees only 30 metres and a crossing crash follows" loading="lazy"></figure>
       <div class="text">
         <div><h3>Fog hides cross traffic at junctions</h3>

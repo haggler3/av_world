@@ -48,9 +48,12 @@ def figure(path="results/foggap/foggap.json", out="docs/img/foggap.png"):
     print("wrote", out)
 
 
-def gif(out="docs/img/foggap.gif", sight=30.0, seed=16, copies=8, chunk=20.0, budget=900.0, r=38.0, pre=12.0, seconds=18.0):
+def gif(out="docs/img/foggap.gif", sight=30.0, seed=16, copies=8, chunk=20.0, budget=900.0, r=38.0, pre=12.0, seconds=18.0,
+        arms=None, titles=None, colors=None, heading="Fog at a junction: the same moment, two gap checks"):
     """Hunt a junction crossing crash in fog with the limited gap check, then replay the same copy from `pre` s before the
-    chunk's crash in two panels from one shared state: gap check sees all (left) and gap check limited to sight (right)."""
+    chunk's crash in two panels from one shared state: gap check sees all (left) and gap check limited to sight (right).
+    `arms` (optional) is {left name: Behaviour overrides, right name: overrides}; the crash is hunted in the right arm and
+    kept only if the left arm, from the same state, has none in that chunk."""
     import jax
     from examples import _common as C
     from xnet import network as NW
@@ -59,8 +62,11 @@ def gif(out="docs/img/foggap.gif", sight=30.0, seed=16, copies=8, chunk=20.0, bu
     from avlab.foggap import JUNCTION
     net, geo, info = NW.build("oakland")
     idx = [X.METRICS.index(k) for k in JUNCTION]
-    beh = {"fog": C.calibrated(sight=sight), "fog+gap": C.calibrated(sight=sight, sight_gap=1.0)}
-    hunt = X.Sim(net, n_envs=copies, beh=beh["fog+gap"], seed=seed, reroute_s=0)
+    arms = arms or {"fog": dict(sight=sight), "fog+gap": dict(sight=sight, sight_gap=1.0)}
+    names = tuple(arms)
+    beh = {a: C.calibrated(**kw) for a, kw in arms.items()}
+    col = colors or COL
+    hunt = X.Sim(net, n_envs=copies, beh=beh[names[1]], seed=seed, reroute_s=0)
     hunt.run(90.0)
     found = None
     for _ in range(int(budget / chunk)):
@@ -68,7 +74,7 @@ def gif(out="docs/img/foggap.gif", sight=30.0, seed=16, copies=8, chunk=20.0, bu
         hunt.run(chunk)
         hit = np.nonzero(np.asarray(hunt.st.m)[:, idx].sum(1) > np.asarray(snap.m)[:, idx].sum(1))[0]
         if len(hit):  # keep a crash that does not happen with the full gap check (same state, same chunk)
-            ref = X.Sim(net, n_envs=copies, beh=beh["fog"], seed=seed, reroute_s=0)
+            ref = X.Sim(net, n_envs=copies, beh=beh[names[0]], seed=seed, reroute_s=0)
             ref.st = snap
             ref.run(chunk)
             only = [e for e in hit if np.asarray(ref.st.m)[e, idx].sum() == np.asarray(snap.m)[e, idx].sum()]
@@ -78,18 +84,18 @@ def gif(out="docs/img/foggap.gif", sight=30.0, seed=16, copies=8, chunk=20.0, bu
     assert found is not None, "no junction crash found"
     snap, e = found
     frames = {}
-    for arm in ("fog", "fog+gap"):
+    for arm in names:
         sim = X.Sim(net, n_envs=copies, beh=beh[arm], seed=seed, reroute_s=0)
         sim.st = snap
         frames[arm] = sim.run(chunk + 6.0, record=(e, 2))
     # the crash in the limited arm: first frame with a new junction crash; clip from `pre` s before it
-    mj = np.array([f.m[idx].sum() for f in frames["fog+gap"]])
+    mj = np.array([f.m[idx].sum() for f in frames[names[1]]])
     i_c = int(np.argmax(mj > mj[0]))
     i0 = max(i_c - int(pre / 0.4), 0)
-    n = min(int(seconds / 0.4), len(frames["fog"]) - i0, len(frames["fog+gap"]) - i0)
+    n = min(int(seconds / 0.4), len(frames[names[0]]) - i0, len(frames[names[1]]) - i0)
     frames = {a: f[i0:i0 + n] for a, f in frames.items()}
     tracks = R.Tracks(net, geo)
-    s0, s1 = frames["fog+gap"][0], frames["fog+gap"][-1]
+    s0, s1 = frames[names[1]][0], frames[names[1]][-1]
     new = np.nonzero(s1.alive & (s1.wreck_t > 0) & ~(s0.alive & (s0.wreck_t > 0)))[0]
     x, y, _ = tracks.pose(s1.trk[new[:1]], s1.s[new[:1]], s1.length[new[:1]])
     centre = np.array([x[0], y[0]])
@@ -97,24 +103,23 @@ def gif(out="docs/img/foggap.gif", sight=30.0, seed=16, copies=8, chunk=20.0, bu
     fig, axs = plt.subplots(1, 2, figsize=(10.4, 6.0), facecolor=BG)
     fig.subplots_adjust(0.01, 0.07, 0.99, 0.84, wspace=0.03)
     huds = []
-    names = ("fog", "fog+gap")
-    titles = (f"fog {sight:.0f} m, gap check sees all cross traffic", f"fog {sight:.0f} m, gap check sees only {sight:.0f} m")
+    titles = titles or (f"fog {sight:.0f} m, gap check sees all cross traffic", f"fog {sight:.0f} m, gap check sees only {sight:.0f} m")
     for ax, arm, ptitle in zip(axs, names, titles):
         ax.set_facecolor(R.GROUND)
         mp.draw(ax, detail=True, labels=False)
-        ax.add_patch(plt.Circle(centre, sight, fill=False, ls="--", lw=1.2, color=COL[arm], zorder=6))
+        ax.add_patch(plt.Circle(centre, sight, fill=False, ls="--", lw=1.2, color=col[arm], zorder=6))
         ax.set_xlim(centre[0] - r, centre[0] + r)
         ax.set_ylim(centre[1] - r, centre[1] + r)
         ax.set_aspect("equal")
         ax.set_xticks([])
         ax.set_yticks([])
         for sp in ax.spines.values():
-            sp.set_color(COL[arm])
+            sp.set_color(col[arm])
             sp.set_linewidth(2.5)
-        ax.set_title(ptitle, color=COL[arm], fontsize=11, weight="bold")
+        ax.set_title(ptitle, color=col[arm], fontsize=11, weight="bold")
         huds.append(ax.text(0.02, 0.02, "", transform=ax.transAxes, color=FG, fontsize=9,
                             bbox=dict(facecolor=BG, alpha=0.75, edgecolor="none")))
-    fig.text(0.01, 0.955, "Fog at a junction: the same moment, two gap checks", color=FG, fontsize=13, weight="bold")
+    fig.text(0.01, 0.955, heading, color=FG, fontsize=13, weight="bold")
     fig.text(0.01, 0.905, f"one Oakland copy, both panels start from the same state {pre:.0f} s before a crossing crash in the "
              "right panel; 4x real time", color=MUTED, fontsize=8.5)
     fig.text(0.01, 0.015, f"pastel: cars   green: cyclist   pink dots: pedestrians   red outline: crash   dashed circle: {sight:.0f} m "

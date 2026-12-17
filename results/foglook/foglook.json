@@ -1,0 +1,124 @@
+{
+ "rows": {
+  "fog+gap": {
+   "sight_m": 30.0,
+   "sight_gap": 1.0,
+   "gap_wait_s": 0.0,
+   "copies": 48,
+   "junction": 113,
+   "crashes": 300,
+   "by_type": {
+    "rear-end": 43,
+    "angle": 24,
+    "left-turn": 89,
+    "sideswipe": 0,
+    "merge": 20,
+    "pedestrian": 121,
+    "bicycle": 3
+   },
+   "veh_h": 3735.3575,
+   "veh_km": 58186.368,
+   "speed_kmh": 15.577188528808824,
+   "finished": 21444
+  },
+  "look 3 s": {
+   "sight_m": 30.0,
+   "sight_gap": 1.0,
+   "gap_wait_s": 3.0,
+   "copies": 48,
+   "junction": 65,
+   "crashes": 303,
+   "by_type": {
+    "rear-end": 47,
+    "angle": 11,
+    "left-turn": 54,
+    "sideswipe": 0,
+    "merge": 23,
+    "pedestrian": 166,
+    "bicycle": 2
+   },
+   "veh_h": 4188.560833333333,
+   "veh_km": 49403.484,
+   "speed_kmh": 11.794858894453206,
+   "finished": 15604
+  },
+  "look 6 s": {
+   "sight_m": 30.0,
+   "sight_gap": 1.0,
+   "gap_wait_s": 6.0,
+   "copies": 48,
+   "junction": 63,
+   "crashes": 258,
+   "by_type": {
+    "rear-end": 18,
+    "angle": 16,
+    "left-turn": 47,
+    "sideswipe": 0,
+    "merge": 23,
+    "pedestrian": 152,
+    "bicycle": 2
+   },
+   "veh_h": 4451.628333333333,
+   "veh_km": 42338.012,
+   "speed_kmh": 9.510679874817344,
+   "finished": 11901
+  }
+ },
+ "tests": {
+  "H1_junction_look_vs_none": {
+   "RR": 0.6774832862043796,
+   "lo": 0.49145220720916977,
+   "hi": 0.9272444761111555,
+   "p": 0.012901945597518633,
+   "k": [
+    65,
+    113
+   ],
+   "exposure": "veh_km"
+  },
+  "junction_per_veh_h_look_vs_none": {
+   "RR": 0.5129821565266867,
+   "lo": 0.37212167180742206,
+   "hi": 0.7020983110120057,
+   "p": 1.593761875422996e-05,
+   "k": [
+    65,
+    113
+   ],
+   "exposure": "veh_h"
+  },
+  "S1_all_look_vs_none": {
+   "RR": 1.1895564223770132,
+   "lo": 1.0106795659942138,
+   "hi": 1.4001395624145605,
+   "p": 0.03362349416194891,
+   "k": [
+    303,
+    300
+   ],
+   "exposure": "veh_km",
+   "holm_reject": false
+  },
+  "S2_junction_6s_vs_3s": {
+   "RR": 1.1309783936005307,
+   "lo": 0.7869050371471077,
+   "hi": 1.6246079603782946,
+   "p": 0.5350568454032332,
+   "k": [
+    63,
+    65
+   ],
+   "exposure": "veh_km",
+   "holm_reject": false
+  },
+  "H1_met": true,
+  "speed_cost_pct": {
+   "fog+gap": 0.0,
+   "look 3 s": 24.281208559301227,
+   "look 6 s": 38.94482398265858
+  }
+ },
+ "copies": 48,
+ "seconds": 600.0,
+ "seed": 17
+}
