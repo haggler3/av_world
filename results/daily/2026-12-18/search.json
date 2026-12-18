@@ -1,0 +1,132 @@
+{
+ "date": "2026-12-18",
+ "formula": "Q=U*R*p/sqrt(b+e); pick argmax Q+1.2*p~*sqrt(N)/(1+n)",
+ "candidates": [
+  {
+   "idea": "who-hits-whom: other party of each rear-end in avlab.crashlog + mixed-city pair test",
+   "U": 4,
+   "R": 4,
+   "p": 0.6,
+   "build_min": 10,
+   "exp_min": 6,
+   "Q": 2.4,
+   "probe": "grep: diag exposes lead; quick run dry city: 1 rear-end/8 copies -> stress with human sight 25 m (6 rear rows/8 copies)",
+   "decision": "KEPT",
+   "n_checks": 5
+  },
+  {
+   "idea": "adaptive gap_wait: wait only when sight < v t_crit (xnet field)",
+   "U": 3,
+   "R": 3,
+   "p": 0.4,
+   "build_min": 15,
+   "exp_min": 12,
+   "Q": 0.693,
+   "probe": "at 30 m sight sight < v t_crit almost always in Oakland, so it equals yesterday's 3 s wait",
+   "decision": "dropped: no contrast at 30 m",
+   "n_checks": 1
+  },
+  {
+   "idea": "speed benchmark failing test (backlog 5)",
+   "U": 4,
+   "R": 2,
+   "p": 0.8,
+   "build_min": 10,
+   "exp_min": 5,
+   "Q": 1.652,
+   "probe": "avlab.speedcheck exists; experiment would be a timing only",
+   "decision": "dropped: no experiment with a hypothesis",
+   "n_checks": 1
+  },
+  {
+   "idea": "split yesterday's extra pedestrian strikes by entry vs exit crosswalk",
+   "U": 2,
+   "R": 4,
+   "p": 0.5,
+   "build_min": 8,
+   "exp_min": 10,
+   "Q": 0.943,
+   "probe": "grep: ped_hit_in / ped_hit_out are separate in sim.py but not in diag",
+   "decision": "dropped: analysis only, not a capability",
+   "n_checks": 0
+  },
+  {
+   "idea": "vsl compliance tied to aggr (backlog 3)",
+   "U": 3,
+   "R": 3,
+   "p": 0.5,
+   "build_min": 15,
+   "exp_min": 10,
+   "Q": 0.9,
+   "probe": "hook: vsl_comply_fast exists; similar to 2026-12-15",
+   "decision": "dropped: near-duplicate of 12-15",
+   "n_checks": 0
+  },
+  {
+   "idea": "a driver on a clear link sees into a fog bank",
+   "U": 3,
+   "R": 3,
+   "p": 0.4,
+   "build_min": 25,
+   "exp_min": 12,
+   "Q": 0.592,
+   "probe": "needs sight per link of the leader's link; >30 min build",
+   "decision": "dropped: build time",
+   "n_checks": 0
+  },
+  {
+   "idea": "AVBench rows with seeds and intervals (backlog 6)",
+   "U": 4,
+   "R": 4,
+   "p": 0.7,
+   "build_min": 10,
+   "exp_min": 45,
+   "Q": 1.51,
+   "probe": "~45 min of compute",
+   "decision": "dropped: >40 min",
+   "n_checks": 0
+  },
+  {
+   "idea": "junction-crash sight dose curve 20-80 m",
+   "U": 2,
+   "R": 3,
+   "p": 0.7,
+   "build_min": 5,
+   "exp_min": 12,
+   "Q": 1.019,
+   "probe": "re-run of an old analysis on new levels",
+   "decision": "dropped: re-run, not a capability",
+   "n_checks": 0
+  },
+  {
+   "idea": "AVs as cross traffic in a half-AV fogged city (gap test)",
+   "U": 3,
+   "R": 4,
+   "p": 0.5,
+   "build_min": 10,
+   "exp_min": 12,
+   "Q": 1.279,
+   "probe": "sight_gap applies to humans only; no new code",
+   "decision": "dropped: no new capability",
+   "n_checks": 0
+  }
+ ],
+ "rounds": [
+  {
+   "round": 1,
+   "pick": "who-hits-whom: other party of each rear-end in avlab.crashlog + mixed-city pair test",
+   "score": 2.494
+  },
+  {
+   "round": 2,
+   "pick": "who-hits-whom: other party of each rear-end in avlab.crashlog + mixed-city pair test",
+   "score": 2.479
+  },
+  {
+   "round": 3,
+   "pick": "who-hits-whom: other party of each rear-end in avlab.crashlog + mixed-city pair test",
+   "score": 2.469
+  }
+ ],
+ "kept": "who-hits-whom: other party of each rear-end in avlab.crashlog + mixed-city pair test"
+}

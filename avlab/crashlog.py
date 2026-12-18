@@ -7,6 +7,8 @@ unchanged simulator step with `diag=True` (which already exposes the per-vehicle
     time, slot, track, position on the track, its speed just before contact (impact speed), AV flag, kind,
     role (rear-end striker, junction conflict, lane change, pedestrian, other / struck) and the reference link
     (the link, or the approach link of the junction move for a car in a box);
+  * for rear-end rows, the other party: the slot, AV flag, kind and speed of the leader it ran into (2026-12-18;
+    the struck leader is not itself a wreck in xnet, so it has no row of its own);
   * the vehicle-seconds spent on each link (cars in a junction box count on their approach link).
 
 The log does not change the dynamics: the state after a logged run equals the state after a plain run (see
@@ -22,7 +24,8 @@ from typing import NamedTuple
 
 import numpy as np
 
-FIELDS = ("t", "copy", "slot", "trk", "s", "v", "av", "kind", "role", "link", "patched")
+FIELDS = ("t", "copy", "slot", "trk", "s", "v", "av", "kind", "role", "link", "patched", "other", "other_av", "other_kind", "other_v")
+# other*: the vehicle a rear-end striker ran into (its slot, AV flag, kind and speed before contact); -1 for other roles
 ROLES = ("other", "rear", "junction", "lane_change", "pedestrian")
 
 
@@ -48,8 +51,12 @@ def log_step(st, net, beh, nh, buf_rows, n, expo):
     new = d["crashed"] & (st.wreck_t <= 0)
     role = jnp.where(d["ped_hit"], 4, jnp.where(d["ss"], 3, jnp.where(d["in_hit"], 2, jnp.where(d["rear"], 1, 0))))
     patched = net["link_patch"][link] if "link_patch" in net else jnp.zeros_like(new)
+    rear_end = (role == 1) & (d["lead"] >= 0)
+    la = jnp.maximum(d["lead"], 0)
+    other = jnp.where(rear_end, d["lead"], -1)
+    o_av, o_kind, o_v = (jnp.where(rear_end, x[la].astype(jnp.float32), -1.0) for x in (st.av, st.kind, st.v))
     vals = jnp.stack([jnp.broadcast_to(st.t, st.v.shape), jnp.arange(st.v.shape[0], dtype=jnp.float32), st.trk, st.s, st.v,
-                      st.av, st.kind, role, link, patched], 1).astype(jnp.float32)
+                      st.av, st.kind, role, link, patched, other, o_av, o_kind, o_v], 1).astype(jnp.float32)
     idx = jnp.where(new, n + jnp.cumsum(new) - 1, buf_rows.shape[0])
     buf_rows = buf_rows.at[idx].set(vals, mode="drop")
     expo = expo.at[jnp.where(st.alive, link, expo.shape[0])].add(X.DT, mode="drop")
@@ -111,7 +118,7 @@ def table(buf):
     cols = {"copy": e.astype(int)}
     for i, f in enumerate([f for f in FIELDS if f != "copy"]):
         cols[f] = r[:, i]
-    for f in ("slot", "trk", "av", "kind", "role", "link", "patched"):
+    for f in ("slot", "trk", "av", "kind", "role", "link", "patched", "other", "other_av", "other_kind"):
         cols[f] = cols[f].astype(int)
     return cols
 
