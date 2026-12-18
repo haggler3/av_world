@@ -9,7 +9,8 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 
 1. ~~**Per-crash event log**~~ (done 2026-11-19: `avlab.crashlog`, one row per vehicle that becomes a wreck, with time, place,
    impact speed, role and link, plus vehicle-seconds per link; read-only over `xnet.sim.step(diag=True)`, no `xnet/` change).
-   Still open: the *other* party of a crash per row (today's rows are grouped into events by a 25 m chain instead).
+   Other party of rear-end crashes done 2026-12-18 (`other*` columns, `avlab.whohit`). Still open: the other party of
+   junction and lane-change crashes (the conflict index is not in `diag`).
 2. ~~**Friction that varies by street**~~ (done 2026-11-18: `xnet.sim.patch_links` + `Behaviour.patch_friction`; patchy ice at mean 0.7 gave 3.3x the crashes of uniform 0.7).
 3. **Visibility (rain, night)**: a per-copy sight distance that limits what drivers and AVs observe. AV half done 2026-11-23
    (`avlab.visibility`, the AV's leader is hidden beyond sight, optional phantom obstacle at the sight edge; no `xnet/` change).
@@ -24,6 +25,10 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
 
 ## What to try next (running list)
+
+00000000000000. **Who hits whom** (2026-12-18): in fogged half-AV Oakland humans struck AVs in 85 % of mixed rear-ends,
+   but AVs were rear-ended at 0.58x the human rate per hour. Next: the pair split on a clear day with 4x copies; the other
+   party for junction and lane-change crashes; struck rate by AV share 0.1 to 0.9.
 
 0000000000000. **Look twice in fog** (2026-12-17): a 3 s wait cut junction crashes per km to 0.68x (0.49 to 0.93) but slowed
    the city 24 % and all crashes per km rose 1.19x (1.01 to 1.40, Holm n.s.), with pedestrian strikes 121 to 166. Next: where
@@ -155,6 +160,65 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
 
 ---
+
+## 2026-12-18 - Who hits whom: the other party of rear-end crashes
+What changed: `avlab.crashlog` rows now carry the other party of every rear-end crash: the slot, AV flag, kind and speed of
+the leader the striker ran into (new columns `other`, `other_av`, `other_kind`, `other_v`; -1 for other roles). New tools
+`avlab.whohit` (experiment, pair counts and tests) and `avlab.whohit_plot` (figure, GIF); tests in `tests/test_whohit.py`
+(the log stays passive, every rear-end row has a leader that is not itself, the pair and share tests). `xnet/` is untouched:
+the leader index was already in `step(diag=True)`.
+Why: crash reports from AV fleets say AVs are mostly hit from behind: in one analysis of California DMV reports the AV was
+struck from behind in 73 % of its autonomous-mode crashes (engrXiv preprint 1564, later in *Accident Analysis and
+Prevention*, 2021), and most 2021-2022 autonomous-mode collisions were rear-ends at junctions (Pokorny and Høye, *Traffic
+Safety Research*, 2022). Those are shares, not rates. The log could not ask the question until a crash
+row knew who was in front.
+How it works:
+
+```
+for each step, for each copy:
+    out, d   = xnet.sim.step(state, diag=True)          # unchanged simulator step
+    rear_end = role == rear and d["lead"] >= 0
+    other    = d["lead"] if rear_end else -1           # slot of the car in front, before the step
+    row     += [other, av[other], kind[other], v[other]]
+pairs n[a, b] = rear-end rows with striker type a, struck type b, a, b in {human, AV}
+```
+
+$s = n_{HA} / (n_{HA} + n_{AH})$ is the share of mixed pairs in which a human strikes an AV. If type did not matter, the
+follower in a mixed pair would be either type with chance $1/2$, so $n_{HA} \sim \mathrm{Binomial}(n_{HA} + n_{AH}, 1/2)$.
+Rates per vehicle-hour $x$ of each type: struck $\lambda^{s}_A = n_{\cdot A} / x_A$, striker $\lambda^{k}_A = n_{A \cdot} / x_A$,
+and the same for humans ($H$ = every vehicle that is not an AV: cars, buses, vans, bikes).
+
+Experiment (written before the run, `results/daily/2026-12-18/predictions.md`): Oakland, calibrated drivers, `p_av` 0.5
+(the simulator's rule-based AV), human sight 25 m (`Behaviour.sight`; the AVs see as usual), 96 copies, seed 18, 120 s
+warm-up, 600 s measured. A clear dry city gave one rear-end in 8 copies x 300 s, too few to test; 25 m sight gave 6.
+H1: $s > 1/2$, exact two-sided binomial test, $p < 0.05$. Expected $s \approx 0.8$ with about 35 mixed pairs (power about
+0.9 at $s = 0.75$). Secondary (Holm over 2): S1 struck rate AV / human $> 1$ (expected 1.5); S2 striker rate AV / human $< 1$.
+
+Result (`results/whohit/whohit.json`):
+
+| striker -> struck | human | AV |
+|---|---|---|
+| human | 148 | 70 |
+| AV | 12 | 2 |
+
+| test | estimate (95 %) | p |
+|---|---|---|
+| H1 share of mixed pairs where a human strikes an AV | 0.85 (0.76 to 0.92), n 82 | 4.1e-11 |
+| S1 rear-ended per vehicle-hour, AV / human (predicted > 1) | 0.58 (0.43 to 0.77) | 8.7e-5 (Holm: reject, opposite direction) |
+| S2 rear-ending per vehicle-hour, AV / human | 0.082 (0.044 to 0.14) | 4.8e-38 (Holm: reject) |
+
+H1 met its bar: success. In 70 of 82 mixed rear-end pairs the human was the striker, close to the field share. The rate
+says the opposite of the share: an AV was rear-ended 22.0 times per 1000 AV-hours against 38.1 for human-driven vehicles,
+so S1's predicted direction failed. The share is high because fogged humans strike 12 times as often as AVs (S2), and a
+human striker hits an AV in 70 of 218 crashes (32 %) while AVs are 44 % of vehicle-hours. Struck humans include 21 vans and
+6 cyclists, which AVs never are. Median closing speed was 21 to 23 km/h except AV into human, 1.6 km/h (12 crashes).
+Limits: one seed, one city, fog on human drivers only. The share null assumes a random order of mixed pairs; with fog the
+striker type is the cause. Rear-end rows (232) include 12 that the simulator's counters file under `merge` or `bicycle` (220 `rear-end`). The
+struck leader is not a wreck in `xnet`, so it stays in traffic.
+GIF: [docs/img/whohit.gif](img/whohit.gif) (a fogged car runs into a stopped AV). Figure: [docs/img/whohit.png](img/whohit.png).
+Next: the same pair split on a clear day with 4x the copies (is the AV's earlier braking a cause when nobody is fogged?);
+the other party for junction and lane-change crashes (needs the conflict index in `diag`, a default-off output change);
+rates of being rear-ended by AV share 0.1 to 0.9.
 
 ## 2026-12-17 - Look twice in fog before accepting a gap
 What changed: a default-off simulator field, `Behaviour.gap_wait` [s], read only with `sight_gap` > 0 and `sight` > 0. A
