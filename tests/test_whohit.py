@@ -26,7 +26,8 @@ def test_other_party_is_the_leader_and_log_stays_passive():
     rear = rows["role"] == 1
     assert rear.sum() > 0
     assert (rows["other"][rear] >= 0).all() and (rows["other"][rear] != rows["slot"][rear]).all()
-    assert (rows["other"][~rear] == -1).all() and (rows["other_v"][~rear] == -1).all()
+    named = np.isin(rows["role"], (1, 2, 3))  # rear-end, junction and lane-change rows name the other party (2026-12-19)
+    assert (rows["other"][~named] == -1).all() and (rows["other_v"][~named] == -1).all()
     n = W.pair_counts(rows)
     assert n.sum() == rear.sum()
 

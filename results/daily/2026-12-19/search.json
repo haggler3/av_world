@@ -1,0 +1,153 @@
+{
+ "date": "2026-12-19",
+ "formula": "Q = U R p / sqrt(b + e); pick argmax Q + 1.2 p~ sqrt(N)/(1+n)",
+ "candidates": [
+  {
+   "name": "Other party of junction and lane-change crashes in diag + crashlog",
+   "files": "xnet/sim.py (diag only), avlab/crashlog.py, avlab/whojunc.py",
+   "b": 15,
+   "e": 10,
+   "p": 0.7,
+   "U": 4,
+   "R": 4,
+   "Q": 2.24,
+   "check": "grep: hit/near/cidx/ss_other in scope at the diag return; probe 8 copies: 6/6 junction rows reciprocal",
+   "n_checks": 3
+  },
+  {
+   "name": "Failing speed benchmark test (backlog 5)",
+   "files": "tests/test_speed.py, avlab/speedcheck.py",
+   "b": 10,
+   "e": 5,
+   "p": 0.6,
+   "U": 3,
+   "R": 2,
+   "Q": 0.93,
+   "check": "speedcheck exists; a wall-clock test is flaky on shared CPU",
+   "n_checks": 0
+  },
+  {
+   "name": "Seeds with intervals on every AVBench row (backlog 6)",
+   "files": "avlab/twins.py",
+   "b": 10,
+   "e": 45,
+   "p": 0.6,
+   "U": 4,
+   "R": 3,
+   "Q": 0.971,
+   "check": "~45 min of runs: over the 40 min cap",
+   "n_checks": 0
+  },
+  {
+   "name": "A driver on a clear link seeing into a fog bank",
+   "files": "xnet/sim.py",
+   "b": 25,
+   "e": 15,
+   "p": 0.4,
+   "U": 3,
+   "R": 3,
+   "Q": 0.569,
+   "check": "needs per-vehicle sight from leader's link; larger xnet change",
+   "n_checks": 0
+  },
+  {
+   "name": "vsl compliance tied to aggr",
+   "files": "xnet/sim.py",
+   "b": 10,
+   "e": 15,
+   "p": 0.6,
+   "U": 2,
+   "R": 2,
+   "Q": 0.48,
+   "check": "small variant of 2026-12-15; low unlock",
+   "n_checks": 0
+  },
+  {
+   "name": "Scooter road user",
+   "files": "xnet/sim.py, xnet/network.py",
+   "b": 35,
+   "e": 10,
+   "p": 0.3,
+   "U": 4,
+   "R": 4,
+   "Q": 0.716,
+   "check": "new kind touches many masks; b+e near cap",
+   "n_checks": 0
+  },
+  {
+   "name": "Signal timing plans per junction",
+   "files": "xnet/sim.py",
+   "b": 25,
+   "e": 15,
+   "p": 0.4,
+   "U": 3,
+   "R": 3,
+   "Q": 0.569,
+   "check": "signal phase arrays exist; per-copy offsets need net changes",
+   "n_checks": 0
+  },
+  {
+   "name": "Rain: friction + sight jointly per copy",
+   "files": "av_world API",
+   "b": 10,
+   "e": 15,
+   "p": 0.6,
+   "U": 2,
+   "R": 3,
+   "Q": 0.72,
+   "check": "both knobs exist; mostly a wrapper",
+   "n_checks": 0
+  },
+  {
+   "name": "Crash-pair GIF tool: zoomed replay of any logged pair",
+   "files": "avlab/blackbox.py",
+   "b": 15,
+   "e": 5,
+   "p": 0.6,
+   "U": 2,
+   "R": 3,
+   "Q": 0.805,
+   "check": "merged into the kept idea as its GIF",
+   "n_checks": 0
+  },
+  {
+   "name": "Mixed-autonomy junction priority ablation",
+   "files": "avlab",
+   "b": 10,
+   "e": 15,
+   "p": 0.4,
+   "U": 2,
+   "R": 3,
+   "Q": 0.48,
+   "check": "depends on the kept idea's partner data",
+   "n_checks": 0
+  }
+ ],
+ "rounds": [
+  {
+   "round": 1,
+   "pick": "Other party of junction and lane-change crashes in diag + crashlog",
+   "score": 2.24,
+   "check": "grep: hit/near/cidx/ss_other in scope at the diag return; probe 8 copies: 6/6 junction rows reciprocal"
+  },
+  {
+   "round": 2,
+   "pick": "Other party of junction and lane-change crashes in diag + crashlog",
+   "score": 2.321,
+   "check": "grep: hit/near/cidx/ss_other in scope at the diag return; probe 8 copies: 6/6 junction rows reciprocal"
+  },
+  {
+   "round": 3,
+   "pick": "Other party of junction and lane-change crashes in diag + crashlog",
+   "score": 2.316,
+   "check": "grep: hit/near/cidx/ss_other in scope at the diag return; probe 8 copies: 6/6 junction rows reciprocal"
+  }
+ ],
+ "dropped": {
+  "Seeds with intervals on every AVBench row (backlog 6)": "b+e > 40",
+  "Scooter road user": "b+e at the cap, low prior",
+  "Failing speed benchmark test (backlog 5)": "wall-clock test flaky on shared CPU; checked instead by comparing lowered programs"
+ },
+ "kept": "Other party of junction and lane-change crashes in diag + crashlog",
+ "default_off": "the new arrays are computed only under `if diag:`; the lowered 200-step program of the plain step is text-identical before and after (results/daily/2026-12-19/default_off_check.json), so speed ratio is 1 by construction"
+}

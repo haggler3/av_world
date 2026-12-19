@@ -9,8 +9,8 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 
 1. ~~**Per-crash event log**~~ (done 2026-11-19: `avlab.crashlog`, one row per vehicle that becomes a wreck, with time, place,
    impact speed, role and link, plus vehicle-seconds per link; read-only over `xnet.sim.step(diag=True)`, no `xnet/` change).
-   Other party of rear-end crashes done 2026-12-18 (`other*` columns, `avlab.whohit`). Still open: the other party of
-   junction and lane-change crashes (the conflict index is not in `diag`).
+   Other party of rear-end crashes done 2026-12-18 (`other*` columns, `avlab.whohit`). Junction and lane-change
+   partners done 2026-12-19 (`j_other`, `lc_other` in `step(diag=True)`, `avlab.whojunc`).
 2. ~~**Friction that varies by street**~~ (done 2026-11-18: `xnet.sim.patch_links` + `Behaviour.patch_friction`; patchy ice at mean 0.7 gave 3.3x the crashes of uniform 0.7).
 3. **Visibility (rain, night)**: a per-copy sight distance that limits what drivers and AVs observe. AV half done 2026-11-23
    (`avlab.visibility`, the AV's leader is hidden beyond sight, optional phantom obstacle at the sight edge; no `xnet/` change).
@@ -25,6 +25,10 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
 
 ## What to try next (running list)
+
+000000000000000. **Who meets whom at junctions** (2026-12-19): AVs met each other in 7 junction crashes against 11.0 under
+   random mixing (M 0.64, 0.26 to 1.32, p 0.14): H1 failed, AVs do crash into AVs. Next: replay the AV + AV crashes to
+   find the barrier gap; the mixing test at `p_av` 0.5 and 0.9; a setting with lane-change crashes for `lc_other`.
 
 00000000000000. **Who hits whom** (2026-12-18): in fogged half-AV Oakland humans struck AVs in 85 % of mixed rear-ends,
    but AVs were rear-ended at 0.58x the human rate per hour. Next: the pair split on a clear day with 4x copies; the other
@@ -160,6 +164,66 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
 
 ---
+
+## 2026-12-19 - The other party of junction and lane-change crashes
+What changed: `xnet.sim.step(diag=True)` now also returns `j_other`, the vehicle on the other side of the conflict point
+of a junction crash, and `lc_other`, the car a crashing lane changer cut into (-1 when there is none). They are computed
+only inside `if diag:`, so the plain and RL steps are unchanged. `avlab.crashlog` fills the `other*` columns for junction
+and lane-change rows as well as rear-end rows. New tools `avlab.whojunc` (pairs, random-mixing test) and
+`avlab.whojunc_plot` (figure, GIF); tests in `tests/test_whojunc.py`; `tests/test_whohit.py` updated.
+Why: the 2026-12-18 log could split rear-ends by who hit whom but not junction crashes, the other crash type AV fleet
+reports emphasise (an analysis of 78 serious Waymo crashes reported to NHTSA, Aug 2025 to Mar 2026, found most were
+caused by others, including T-bones at intersections; *Understanding AI*, "Human drivers keep crashing into Waymos", 2026).
+How it works:
+
+```
+in step(diag=True), after the collision check:
+    side_slot[c, side] = highest slot whose body is inside conflict point c on that side
+    j_other[i]  = side_slot[c, 1 - side_i] over the hit conflict points c of car i      (if i is in a box conflict)
+    lc_other[i] = car in the target lane it cut into (leader if the front gap < 0, else follower)   (if i's lane change crashed)
+crashlog: other = lead (rear-end) | j_other (junction) | lc_other (lane change) | -1
+whojunc:  pairs = unordered {i, j} per copy and step; types HH, HA, AA
+```
+
+Let $n$ pairs have $n_A = 2 n_{AA} + n_{HA}$ AV ends. If crash partners mixed at random, the number of mixed pairs given
+$n$ and $n_A$ follows Levene's (1949) distribution,
+$P(n_{HA} = h) = \frac{n!}{n_{HH}!\,h!\,n_{AA}!}\,2^h \frac{n_A!\,(2n - n_A)!}{(2n)!}$, the Hardy-Weinberg exact test.
+$M = n_{AA} / E[n_{AA}]$ is the mixing ratio; $M < 1$ means AVs crash into each other less often than chance.
+
+Checks: with `diag` off, the lowered program of 200 steps x 4 copies is text-identical before and after the change, and the
+metrics are identical (`results/daily/2026-12-19/default_off_check.json`). The speed ratio is therefore 1.0 by construction;
+it was not timed. In an 8-copy run every junction row names a partner that names it back.
+
+Experiment (written before the run, `results/daily/2026-12-19/predictions.md`): Oakland, calibrated drivers, `p_av` 0.7,
+human sight 30 m with `sight_gap` = 1 (fogged humans judge junction gaps only within 30 m; AVs see as usual), 2 x 96 copies
+(seeds 19, 20), 120 s warm-up, 600 s measured. H1: $M < 1$, exact two-sided test, $p < 0.05$; expected $M \approx 0$
+because the AV box-entry barrier checks every occupied conflict point; power above 0.95 if $E[n_{AA}] \approx 13$ and
+$M = 0.3$. Secondary (Holm over 2): S1 human share of mixed lane-change crashes $> 1/2$; S2 junction involvement per
+vehicle-hour, AV / human $< 1$.
+
+Result (`results/whojunc/whojunc.json`):
+
+| pairs | HH | HA | AA |
+|---|---|---|---|
+| observed | 64 | 63 | 7 |
+| random mixing | 68.0 | 55.1 | 11.0 |
+
+| test | estimate (95 %) | p |
+|---|---|---|
+| H1 mixing ratio $M$ (AV + AV pairs) | 0.64 (0.26 to 1.32, approximate) | 0.14 |
+| S1 human share of mixed lane-change crashes | no lane-change crashes (n 0) | 1 (untestable) |
+| S2 junction involvement per vehicle-hour, AV / human | 0.26 (0.20 to 0.34) | 1.6e-26 (Holm: reject) |
+
+H1 did not meet its bar: not successful. Two AVs collided at a junction 7 times in 134 junction crashes, fewer than the
+11.0 random mixing predicts but not significantly, so the barrier does not keep AVs off each other the way I predicted.
+AVs were in junction crashes at 0.26x the human rate per vehicle-hour (8.5 against 33.0 per 1000 vehicle-hours).
+Limits: one city, fog on human gap judgement only, a 70 % AV share chosen to raise AV-AV encounters. The interval for $M$
+treats $E[n_{AA}]$ as known. There were no lane-change crashes at all, so `lc_other` is checked only by the code path, not by data.
+GIF: [docs/img/whojunc.gif](img/whojunc.gif) (a left-turn conflict: an AV at 59 km/h and a car at 18 km/h). Figure:
+[docs/img/whojunc.png](img/whojunc.png).
+Next: open the 7 AV + AV junction crashes with `avlab.blackbox` (which barrier check let them in: the arrival-time margin
+or a car already in the box?); the same mixing test at `p_av` 0.5 and 0.9; a lane-change crash setting (two-lane links,
+`nolook` drivers) to put data through `lc_other`.
 
 ## 2026-12-18 - Who hits whom: the other party of rear-end crashes
 What changed: `avlab.crashlog` rows now carry the other party of every rear-end crash: the slot, AV flag, kind and speed of
