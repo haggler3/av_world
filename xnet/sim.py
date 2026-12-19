@@ -890,7 +890,15 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
         return out, dict(obs=obs, u=u_pol, aux=aux, reward=jnp.where(av0, reward, 0.0), valid=av0, done=ended, a_rule=a_rule,
                          margins=margins, crash=crash_av, near=near, red=red_av) | bar
     if diag:
-        return out, bar | dict(obs=obs, mv=mv, enter=enter, sig_ok=sig_ok, gap_ok=gap_ok, room_ok=room_ok, room=room, cw_busy=cw_busy, dist=dist,
+        # the other party of a junction conflict: the vehicle on the opposite side of the hit conflict point (the highest
+        # slot if several); of a lane-change crash: the car in the target lane that was cut into. -1 when there is none.
+        # Computed only here, so the plain and RL steps are unchanged.
+        near = vb & (s_body[:, None] + 1.0 > cs) & (s_body[:, None] - st.length[:, None] - 1.0 < cs)  # as in the collision check
+        side_slot = jnp.full(2 * C + 1, -1).at[jnp.where(near, cidx, 2 * C)].max(jnp.broadcast_to(jnp.arange(N)[:, None], near.shape), mode="drop")
+        hit_k = near & hit[jnp.maximum(ci, 0)]
+        j_other = jnp.where(in_hit, jnp.where(hit_k, side_slot[jnp.where(hit_k, cidx ^ 1, 2 * C)], -1).max(1), -1)
+        lc_other = jnp.where(ss_crash, ss_other, -1)
+        return out, bar | dict(j_other=j_other, lc_other=lc_other, obs=obs, mv=mv, enter=enter, sig_ok=sig_ok, gap_ok=gap_ok, room_ok=room_ok, room=room, cw_busy=cw_busy, dist=dist,
                          lead=lead_any, gap_lead=gap_lead, s_state=s_state, must_lc=must_lc, crashed=crashed, rear=rear,
                          ped_hit=ped_hit, in_hit=in_hit, ss=ss_crash, occ=(valid & occ).any(1), arriving=(valid & arriving).any(1),
                          first_other=(valid & first_other).any(1), teleport=teleport, line_stop=line_stop, halted=halted,
