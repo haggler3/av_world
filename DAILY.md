@@ -15,7 +15,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 3. **Visibility (rain, night)**: a per-copy sight distance that limits what drivers and AVs observe. AV half done 2026-11-23
    (`avlab.visibility`, the AV's leader is hidden beyond sight, optional phantom obstacle at the sight edge; no `xnet/` change).
    Human half done 2026-12-08 (`Behaviour.sight`, default off: leader, stop line / signal, crosswalk and parked van hidden
-   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Sight at junction gap acceptance done 2026-12-16 (`Behaviour.sight_gap`); a wait before accepting a gap in fog 2026-12-17 (`Behaviour.gap_wait`). Still open: a driver on a clear link seeing into a bank. Per-street speed limits done 2026-12-12 (`avlab.linkmask.set_limit`). Per-copy limits done 2026-12-13 (`Behaviour.vsl` with `J["link_vsl"]`, a fog-triggered variable limit). Partial compliance done 2026-12-14 (`Behaviour.vsl_comply`). Compliance tied to driver speed done 2026-12-15 (`Behaviour.vsl_comply_fast`). Still open: compliance tied to `aggr`.
+   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Sight at junction gap acceptance done 2026-12-16 (`Behaviour.sight_gap`); a wait before accepting a gap in fog 2026-12-17 (`Behaviour.gap_wait`). Still open: a driver on a clear link seeing into a bank. Per-street speed limits done 2026-12-12 (`avlab.linkmask.set_limit`). Per-copy limits done 2026-12-13 (`Behaviour.vsl` with `J["link_vsl"]`, a fog-triggered variable limit). Partial compliance done 2026-12-14 (`Behaviour.vsl_comply`). Compliance tied to driver speed done 2026-12-15 (`Behaviour.vsl_comply_fast`). Still open: compliance tied to `aggr`. Night (pedestrians seen late, cars seen by their lights) done 2026-12-21 (`Behaviour.sight_ped`); still open: lit crosswalks.
 4. ~~**AV sensor noise**~~ (done 2026-11-20, second run: `avlab.sensornoise`, range / speed error and missed detections on the leader,
    per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
@@ -25,6 +25,12 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
 
 ## What to try next (running list)
+
+000000000000000. **Night** (2026-12-21): with pedestrians seen only within 30 m, a half-AV city cut its human drivers'
+   pedestrian strike rate to 0.79x (0.62 to 0.99, p 0.040), on fewer strikes than planned. Next: replicate on a new seed
+   with 96 copies; a `sight_ped` dose curve 15 to 60 m (calibrate to the dark/light pedestrian risk of clock-change
+   studies, Sullivan and Flannagan, *Accid. Anal. Prev.* 2002); lit crosswalks
+   by link mask; split strikes by whether the human's leader was an AV (`avlab.crashlog`).
 
 00000000000000. **Who hits whom** (2026-12-18): in fogged half-AV Oakland humans struck AVs in 85 % of mixed rear-ends,
    but AVs were rear-ended at 0.58x the human rate per hour. Next: the pair split on a clear day with 4x copies; the other
@@ -160,6 +166,68 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
 
 ---
+
+## 2026-12-21 - Night: pedestrians seen late, cars seen by their lights
+What changed: a default-off simulator field, `Behaviour.sight_ped` [m]. A human driver sees a pedestrian on a crosswalk
+only within `sight_ped` metres; a busy crosswalk farther away neither stops the driver nor holds it back at the line.
+Cars, signals and stop lines stay visible, and AVs are unaffected. New tools `avlab.night` (experiment) and
+`avlab.night_plot` (figure, GIF); `avlab.foggap_plot.gif` now hunts any crash types (`keys`); tests in `tests/test_night.py`.
+Changed: `xnet/sim.py` (one field, three masks).
+Why: 78 % of US pedestrian deaths in 2022 happened in the dark (NHTSA, *Traffic Safety Facts: Pedestrians*, DOT HS 813 590),
+and on-road studies find low beams reveal a dark-clad pedestrian late, sometimes not at all (FHWA-HRT-04-134;
+Wood, Tyrrell et al., on-road conspicuity of pedestrians at night). `Behaviour.sight` (fog) hides cars too, so it cannot
+separate the two.
+How it works:
+
+```
+night      = sight_ped > 0 and driver is human
+cw_in_seen = not night or dist_to_line <= sight_ped               # crosswalk at the end of this link (or of this box)
+cw_out_seen= not night or dist_to_line + box_len <= sight_ped      # crosswalk just past the junction
+cw_busy    = (pedestrian on the near crosswalk and cw_in_seen) or (pedestrian on the far crosswalk and cw_out_seen)
+ped2       = (crosswalk at the end of the next link busy, d2 < 80) and (not night or d2 <= sight_ped)
+# cw_busy holds a driver at the line; out_cw and ped2 are stop targets. Unseen, the driver keeps going until it sees.
+```
+
+With it off the masks are all true. Regression: per-copy counters for a fixed seed are identical before and after
+(`avlab.speedcheck --save`, 16 copies x 200 steps), and `tests/test_night.py` checks `sight_ped` 0 and 1e6 give the
+same run. Speed: medians 2.302 and 2.242 s before, 2.285 and 2.206 s after (two runs of 5 each), ratio 0.99.
+
+Experiment (written before the run, `results/daily/2026-12-21/predictions.md`): Oakland, calibrated drivers, one compiled
+program, 48 copies per arm, seed 21, 120 s warm-up, 600 s measured. Arms: day half-AV (`p_av` 0.5), night no-AV
+(`sight_ped` 30 m), night half-AV. $k_H$ = pedestrian strikes by human-driven vehicles, $x_H$ = human vehicle-km,
+$\lambda_H = k_H / x_H$.
+H1 (spillover): $\mathrm{RR} = \lambda_H[\text{night, half AV}] / \lambda_H[\text{night, no AV}] < 1$, because an AV that stops
+for a pedestrian also stops the human behind it, who sees the AV. Exact conditional Poisson test, two-sided $p < 0.05$.
+Expected RR 0.75 with about 240 and 450 strikes (power above 0.9). Secondary (Holm over 2): S1 night / day human rate in
+the half-AV city; S2 AV / human rate at night.
+
+Result (`results/night/night.json`):
+
+| arm | human ped strikes | human veh-km | per 1000 km | AV ped strikes | AV veh-km | city km/h |
+|---|---|---|---|---|---|---|
+| day, half AV | 4 | 31611 | 0.13 | 4 | 27362 | 15.81 |
+| night, no AV | 249 | 57575 | 4.32 | 0 | 0 | 15.54 |
+| night, half AV | 107 | 31455 | 3.40 | 1 | 26861 | 15.73 |
+
+| test | RR (95 %) | p |
+|---|---|---|
+| H1 human strikes per human km, night half-AV / night no-AV | 0.79 (0.62 to 0.99) | 0.040 |
+| S1 human, night / day (half AV) | 26.9 (10.2 to 100) | 2.0e-27 (Holm: reject) |
+| S2 AV / human at night (half AV) | 0.011 (0.0003 to 0.062) | 1.1e-27 (Holm: reject) |
+
+H1 met its bar: success, by a small margin. Half the cars being AVs lowered the human drivers' own pedestrian strike rate
+by about a fifth, which fits the leader mechanism. The run had fewer strikes than planned (107 against about 240), so the
+power at RR 0.79 was near 0.55, and $p = 0.040$ should be read as weak evidence. Night raised human pedestrian strikes 27-fold. That
+is likely too large for a real city, where many crosswalks are lit: 30 m with no street lights is a harsh setting. Mean impact speed fell from
+40.4 km/h (day, 8 strikes) to 31.5 and 35.7 km/h at night.
+Limits: one seed, one city, one sight value; no street lights (every crosswalk is dark), and pedestrians do not adjust.
+The spillover is not split into its mechanism: a human stopped behind an AV and a human who simply drives fewer km near
+crosswalks are not told apart.
+GIF: [docs/img/night.gif](img/night.gif) (the same moment by day and at night: the night driver runs into the crosswalk).
+Figure: [docs/img/night.png](img/night.png).
+Next: replicate H1 on a new seed with 96 copies; a `sight_ped` dose curve 15 to 60 m, calibrated to the dark/light
+pedestrian risk of clock-change studies (Sullivan and Flannagan, *Accid. Anal. Prev.* 2002); lit crosswalks (a link mask, as
+`J["link_fog"]`); split human strikes by whether the leader was an AV (crash log).
 
 ## 2026-12-18 - Who hits whom: the other party of rear-end crashes
 What changed: `avlab.crashlog` rows now carry the other party of every rear-end crash: the slot, AV flag, kind and speed of
