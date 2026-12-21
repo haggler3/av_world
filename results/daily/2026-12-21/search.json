@@ -28,7 +28,7 @@
    "exp_min": 8,
    "Q": 1.512,
    "probe": "grep: conflict index exists inside step but not in diag; output change touches many returns",
-   "decision": "dropped: build > 25 min with the regression work",
+   "decision": "dropped: build > 25 min; also already built in PR #6 and branch daily/2026-12-20 (unmerged)",
    "n_checks": 1
   },
   {
