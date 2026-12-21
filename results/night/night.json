@@ -1,0 +1,123 @@
+{
+ "rows": {
+  "day mixed": {
+   "p_av": 0.5,
+   "sight_ped_m": 0.0,
+   "copies": 48,
+   "ped_h": 4,
+   "ped_av": 4,
+   "km_h": 31611.276,
+   "km_av": 27362.456,
+   "crashes": 17,
+   "by_type": {
+    "rear-end": 3,
+    "angle": 0,
+    "left-turn": 5,
+    "sideswipe": 0,
+    "merge": 1,
+    "pedestrian": 8,
+    "bicycle": 0
+   },
+   "peds": 123879,
+   "veh_km": 58973.732,
+   "speed_kmh": 15.808036173936664,
+   "imp_ped_kmh": 40.37915382385254
+  },
+  "night human": {
+   "p_av": 0.0,
+   "sight_ped_m": 30.0,
+   "copies": 48,
+   "ped_h": 249,
+   "ped_av": 0,
+   "km_h": 57575.02,
+   "km_av": 0.0,
+   "crashes": 271,
+   "by_type": {
+    "rear-end": 12,
+    "angle": 0,
+    "left-turn": 7,
+    "sideswipe": 0,
+    "merge": 1,
+    "pedestrian": 249,
+    "bicycle": 2
+   },
+   "peds": 124120,
+   "veh_km": 57575.02,
+   "speed_kmh": 15.538848344356413,
+   "imp_ped_kmh": 31.51197642131024
+  },
+  "night mixed": {
+   "p_av": 0.5,
+   "sight_ped_m": 30.0,
+   "copies": 48,
+   "ped_h": 107,
+   "ped_av": 1,
+   "km_h": 31455.292,
+   "km_av": 26861.332,
+   "crashes": 118,
+   "by_type": {
+    "rear-end": 6,
+    "angle": 0,
+    "left-turn": 2,
+    "sideswipe": 0,
+    "merge": 1,
+    "pedestrian": 108,
+    "bicycle": 1
+   },
+   "peds": 124427,
+   "veh_km": 58316.624,
+   "speed_kmh": 15.733298320461307,
+   "imp_ped_kmh": 35.735522460937496
+  }
+ },
+ "tests": {
+  "H1_spillover": {
+   "RR": 0.7865472319063394,
+   "lo": 0.6211166807737563,
+   "hi": 0.990425347445302,
+   "p": 0.040093701773455045,
+   "k": [
+    107,
+    249
+   ],
+   "km": [
+    31455.292,
+    57575.02
+   ]
+  },
+  "S1_night_vs_day_human": {
+   "RR": 26.882650874771723,
+   "lo": 10.198610003602115,
+   "hi": 100.4612956531178,
+   "p": 1.969046471008669e-27,
+   "k": [
+    107,
+    4
+   ],
+   "km": [
+    31455.292,
+    31611.276
+   ],
+   "holm_reject": true
+  },
+  "S2_av_vs_human_night": {
+   "RR": 0.010944159120209863,
+   "lo": 0.00027454872314556996,
+   "hi": 0.0622956873966356,
+   "p": 1.1466171317653446e-27,
+   "k": [
+    1,
+    107
+   ],
+   "km": [
+    26861.332,
+    31455.292
+   ],
+   "holm_reject": true
+  },
+  "H1_met": true
+ },
+ "copies": 48,
+ "seconds": 600.0,
+ "seed": 21
+}

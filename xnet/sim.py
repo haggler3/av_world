@@ -114,6 +114,10 @@ class Behaviour(NamedTuple):
     # (stop sign, left turn, right on red) accepts a gap only after standing at the line for gap_wait seconds; cars that
     # come into sight during the wait block the gap as usual. Drivers too fast to stop before the line are unaffected.
     gap_wait: float = 0.0
+    # night: pedestrians are seen late (0 = off) [m]: a human driver sees a pedestrian on a crosswalk only within sight_ped
+    # metres (low beams light the road ahead, cars carry their own lights, signals glow). A busy crosswalk farther away does
+    # not stop or hold back the driver; inside sight_ped it does, as usual. AVs (lidar) are unaffected. Independent of sight.
+    sight_ped: float = 0.0
 
 
 class Reward(NamedTuple):
@@ -435,7 +439,13 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     leg_in = net["link_leg_in"][link]
     leg_out = jnp.where(mv >= 0, net["link_leg_out"][net["mov_out"][jnp.maximum(mv, 0)]], -1)
     ped_on = st.ped_t > 0
-    cw_busy = (on_link & (leg_in >= 0) & ped_on[jnp.maximum(leg_in, 0)]) | ((leg_out >= 0) & ped_on[jnp.maximum(leg_out, 0)])
+    # Behaviour.sight_ped (night): a human driver sees a busy crosswalk only within sight_ped metres
+    night = (beh.sight_ped > 0.0) & ~st.av
+    d_out = dist + jnp.where(on_link & (mv >= 0), net["mov_len"][jnp.maximum(mv, 0)], 0.0)
+    cw_in_seen = ~night | (dist <= beh.sight_ped)
+    cw_out_seen = ~night | (d_out <= beh.sight_ped)
+    cw_busy = (on_link & (leg_in >= 0) & ped_on[jnp.maximum(leg_in, 0)] & cw_in_seen) | \
+        ((leg_out >= 0) & ped_on[jnp.maximum(leg_out, 0)] & cw_out_seen)
     # entering the box
     stopped = st.stopped | (on_link & (dist < 3) & (st.v < 0.5))
     sneak = is_signal & (turn == 0) & (s_state == 0) & (red_t < 1.6) & (dist < 3.0) & stopped  # left turner clears at the change
@@ -496,12 +506,13 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     lead_any = jnp.where(lead >= 0, lead, t_n)
     gap_lead = jnp.where(lead >= 0, gap_same, gap_next)
     v_lead = jnp.where(lead_any >= 0, st.v[jnp.maximum(lead_any, 0)], 0.0)
-    out_cw = in_box & ped_on[jnp.maximum(net["link_leg_out"][net["mov_out"][mbox]], 0)] & (net["link_leg_out"][net["mov_out"][mbox]] >= 0)
+    out_cw = in_box & ped_on[jnp.maximum(net["link_leg_out"][net["mov_out"][mbox]], 0)] & (net["link_leg_out"][net["mov_out"][mbox]] >= 0) & cw_in_seen
     stop_gap = jnp.where(line_stop | (out_cw & ~st.nolook), dist - 0.5 + st.s0, big)  # IDM keeps s0: stop 0.5 m short
     park_gap = jnp.where(on_link & (st.park_s >= 0) & (st.park_s > st.s - 1.0), st.park_s - st.s + st.s0, big)
     # a crosswalk in use at the end of the next link (seen across a box or a short link)
     legB = net["link_leg_in"][B]
-    ped2 = alive & (in_box | (on_link & (mv >= 0))) & (legB >= 0) & ped_on[jnp.maximum(legB, 0)] & ~st.nolook & (d2 < 80)
+    ped2 = alive & (in_box | (on_link & (mv >= 0))) & (legB >= 0) & ped_on[jnp.maximum(legB, 0)] & ~st.nolook & (d2 < 80) & \
+        (~night | (d2 <= beh.sight_ped))
     ped2_gap = jnp.where(ped2, d2 - 0.5 + st.s0, big)
     stop_gap = jnp.minimum(stop_gap, ped2_gap)
     gap_lead_c = jnp.minimum(gap_lead, court_gap)

@@ -49,7 +49,8 @@ def figure(path="results/foggap/foggap.json", out="docs/img/foggap.png"):
 
 
 def gif(out="docs/img/foggap.gif", sight=30.0, seed=16, copies=8, chunk=20.0, budget=900.0, r=38.0, pre=12.0, seconds=18.0,
-        arms=None, titles=None, colors=None, heading="Fog at a junction: the same moment, two gap checks"):
+        arms=None, titles=None, colors=None, heading="Fog at a junction: the same moment, two gap checks", keys=None,
+        what="junction crashes", event="a crossing crash"):
     """Hunt a junction crossing crash in fog with the limited gap check, then replay the same copy from `pre` s before the
     chunk's crash in two panels from one shared state: gap check sees all (left) and gap check limited to sight (right).
     `arms` (optional) is {left name: Behaviour overrides, right name: overrides}; the crash is hunted in the right arm and
@@ -60,6 +61,7 @@ def gif(out="docs/img/foggap.gif", sight=30.0, seed=16, copies=8, chunk=20.0, bu
     from xnet import render as R
     from xnet import sim as X
     from avlab.foggap import JUNCTION
+    JUNCTION = tuple(keys or JUNCTION)  # the crash types hunted and counted (default: angle + left-turn)
     net, geo, info = NW.build("oakland")
     idx = [X.METRICS.index(k) for k in JUNCTION]
     arms = arms or {"fog": dict(sight=sight), "fog+gap": dict(sight=sight, sight_gap=1.0)}
@@ -81,7 +83,7 @@ def gif(out="docs/img/foggap.gif", sight=30.0, seed=16, copies=8, chunk=20.0, bu
             if only:
                 found = (snap, int(only[0]))
                 break
-    assert found is not None, "no junction crash found"
+    assert found is not None, f"no {what[:-1]} found"
     snap, e = found
     frames = {}
     for arm in names:
@@ -120,7 +122,7 @@ def gif(out="docs/img/foggap.gif", sight=30.0, seed=16, copies=8, chunk=20.0, bu
         huds.append(ax.text(0.02, 0.02, "", transform=ax.transAxes, color=FG, fontsize=9,
                             bbox=dict(facecolor=BG, alpha=0.75, edgecolor="none")))
     fig.text(0.01, 0.955, heading, color=FG, fontsize=13, weight="bold")
-    fig.text(0.01, 0.905, f"one Oakland copy, both panels start from the same state {pre:.0f} s before a crossing crash in the "
+    fig.text(0.01, 0.905, f"one Oakland copy, both panels start from the same state {pre:.0f} s before {event} in the "
              "right panel; 4x real time", color=MUTED, fontsize=8.5)
     fig.text(0.01, 0.015, f"pastel: cars   green: cyclist   pink dots: pedestrians   red outline: crash   dashed circle: {sight:.0f} m "
              "around the crash point", color=MUTED, fontsize=8)
@@ -135,14 +137,14 @@ def gif(out="docs/img/foggap.gif", sight=30.0, seed=16, copies=8, chunk=20.0, bu
             st = frames[arm][i]
             arts += R.snapshot_artists(ax, net, geo, tracks, st, True, heads)
             d = dict(zip(X.METRICS, st.m - frames[arm][0].m))
-            hud.set_text(f"t = {float(st.t - frames[arm][0].t):4.1f} s   junction crashes {int(sum(d[k] for k in JUNCTION))}")
+            hud.set_text(f"t = {float(st.t - frames[arm][0].t):4.1f} s   {what} {int(sum(d[k] for k in JUNCTION))}")
         return []
 
     FuncAnimation(fig, draw, frames=list(range(n))).save(out, writer=PillowWriter(fps=10), dpi=64, savefig_kwargs={"facecolor": BG})
     plt.close(fig)
     for arm in frames:
         d = dict(zip(X.METRICS, np.asarray(frames[arm][-1].m) - np.asarray(frames[arm][0].m)))
-        print(f"{arm}: junction crashes in the clip {int(sum(d[k] for k in JUNCTION))}")
+        print(f"{arm}: {what} in the clip {int(sum(d[k] for k in JUNCTION))}")
     print("wrote", out, "copy", e)
 
 

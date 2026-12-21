@@ -1,0 +1,132 @@
+{
+ "date": "2026-12-21",
+ "formula": "Q=U*R*p/sqrt(b+e); pick argmax Q+1.2*p~*sqrt(N)/(1+n)",
+ "rounds": [
+  "round 1: night sight_ped (highest Q+U) -> grep for crosswalk targets in xnet/sim.py: found three (cw_busy, out_cw, ped2)",
+  "round 2: night sight_ped -> 45 s probe, 24 copies: strong dose response, AVs unaffected; p 0.6 -> 0.8",
+  "round 3: conflict-index party -> grep: needs a new diag output in several branches; build cost raised to 20 min, Q fell; night kept"
+ ],
+ "candidates": [
+  {
+   "idea": "night: pedestrians seen only within sight_ped (default-off xnet field) + AV spillover test",
+   "U": 5,
+   "R": 5,
+   "p": 0.7,
+   "build_min": 12,
+   "exp_min": 10,
+   "Q": 3.731,
+   "probe": "grep: crosswalk targets are cw_busy/out_cw/ped2 in sim.py; probe 8 copies x 300 s: ped strikes 1 (day), 20 (30 m), 121 (15 m), AV 0/0/1",
+   "decision": "KEPT",
+   "n_checks": 3
+  },
+  {
+   "idea": "other party for junction and lane-change crashes (conflict index into diag)",
+   "U": 4,
+   "R": 4,
+   "p": 0.5,
+   "build_min": 20,
+   "exp_min": 8,
+   "Q": 1.512,
+   "probe": "grep: conflict index exists inside step but not in diag; output change touches many returns",
+   "decision": "dropped: build > 25 min with the regression work",
+   "n_checks": 1
+  },
+  {
+   "idea": "vsl compliance tied to aggr (backlog 3)",
+   "U": 2,
+   "R": 3,
+   "p": 0.5,
+   "build_min": 10,
+   "exp_min": 10,
+   "Q": 0.671,
+   "probe": "grep: st.aggr exists; another fog-limit variant after 4 such days",
+   "decision": "dropped: low novelty",
+   "n_checks": 0
+  },
+  {
+   "idea": "a driver on a clear link seeing into a fog bank",
+   "U": 3,
+   "R": 3,
+   "p": 0.4,
+   "build_min": 15,
+   "exp_min": 10,
+   "Q": 0.72,
+   "probe": "not probed",
+   "decision": "dropped: fog fatigue; lower U",
+   "n_checks": 0
+  },
+  {
+   "idea": "speed benchmark failing test (backlog 5)",
+   "U": 4,
+   "R": 2,
+   "p": 0.8,
+   "build_min": 10,
+   "exp_min": 5,
+   "Q": 1.652,
+   "probe": "avlab.speedcheck exists",
+   "decision": "dropped: no experiment with a hypothesis",
+   "n_checks": 0
+  },
+  {
+   "idea": "rain preset: friction 0.7 + sight 60 m, test super-additivity",
+   "U": 3,
+   "R": 4,
+   "p": 0.4,
+   "build_min": 8,
+   "exp_min": 12,
+   "Q": 1.073,
+   "probe": "not probed",
+   "decision": "dropped: combines existing knobs, not a new capability",
+   "n_checks": 0
+  },
+  {
+   "idea": "who-hits-whom on a clear day with 4x copies",
+   "U": 1,
+   "R": 3,
+   "p": 0.5,
+   "build_min": 2,
+   "exp_min": 12,
+   "Q": 0.401,
+   "probe": "rerun only",
+   "decision": "dropped: rerun of an old analysis",
+   "n_checks": 0
+  },
+  {
+   "idea": "struck rate by AV share 0.1-0.9",
+   "U": 2,
+   "R": 3,
+   "p": 0.5,
+   "build_min": 5,
+   "exp_min": 12,
+   "Q": 0.728,
+   "probe": "not probed",
+   "decision": "dropped: analysis sweep only",
+   "n_checks": 0
+  },
+  {
+   "idea": "seeds on every AVBench row (backlog 6)",
+   "U": 4,
+   "R": 3,
+   "p": 0.7,
+   "build_min": 10,
+   "exp_min": 45,
+   "Q": 1.133,
+   "probe": "previous estimate ~45 min",
+   "decision": "dropped: > 40 min",
+   "n_checks": 0
+  },
+  {
+   "idea": "pedestrian impact-speed fatality weighting (Rosen-Sander curve) on crash log",
+   "U": 3,
+   "R": 4,
+   "p": 0.5,
+   "build_min": 10,
+   "exp_min": 8,
+   "Q": 1.414,
+   "probe": "imp_ped_speed exists in METRICS",
+   "decision": "dropped: kept as tomorrow's follow-up to night",
+   "n_checks": 0
+  }
+ ],
+ "kept": "night: pedestrians seen only within sight_ped (default-off xnet field) + AV spillover test"
+}
