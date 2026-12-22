@@ -1,0 +1,81 @@
+{
+ "oakland_train": {
+  "free_fast": {
+   "crosswalks": 8,
+   "strikes": 79
+  },
+  "free_slower": {
+   "crosswalks": 170,
+   "strikes": 134
+  },
+  "signal": {
+   "crosswalks": 122,
+   "strikes": 24
+  },
+  "other": {
+   "crosswalks": 308,
+   "strikes": 0
+  },
+  "free_slower_in_rule": {
+   "crosswalks": 52,
+   "strikes": 47
+  },
+  "free_slower_not_in_rule": {
+   "crosswalks": 118,
+   "strikes": 87
+  }
+ },
+ "oakland_rule_share": 0.5316455696202531,
+ "squirrel_hill_random_arm": {
+  "free_fast": {
+   "crosswalks": 0,
+   "strikes": 0
+  },
+  "free_slower": {
+   "crosswalks": 120,
+   "strikes": 60
+  },
+  "signal": {
+   "crosswalks": 45,
+   "strikes": 2
+  },
+  "other": {
+   "crosswalks": 220,
+   "strikes": 0
+  },
+  "free_slower_in_rule": {
+   "crosswalks": 38,
+   "strikes": 11
+  },
+  "free_slower_not_in_rule": {
+   "crosswalks": 82,
+   "strikes": 49
+  }
+ },
+ "squirrel_hill_rule_arm": {
+  "free_fast": {
+   "crosswalks": 0,
+   "strikes": 0
+  },
+  "free_slower": {
+   "crosswalks": 120,
+   "strikes": 79
+  },
+  "signal": {
+   "crosswalks": 45,
+   "strikes": 1
+  },
+  "other": {
+   "crosswalks": 220,
+   "strikes": 0
+  },
+  "free_slower_in_rule": {
+   "crosswalks": 38,
+   "strikes": 0
+  },
+  "free_slower_not_in_rule": {
+   "crosswalks": 82,
+   "strikes": 79
+  }
+ }
+}

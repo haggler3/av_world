@@ -15,7 +15,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 3. **Visibility (rain, night)**: a per-copy sight distance that limits what drivers and AVs observe. AV half done 2026-11-23
    (`avlab.visibility`, the AV's leader is hidden beyond sight, optional phantom obstacle at the sight edge; no `xnet/` change).
    Human half done 2026-12-08 (`Behaviour.sight`, default off: leader, stop line / signal, crosswalk and parked van hidden
-   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Sight at junction gap acceptance done 2026-12-16 (`Behaviour.sight_gap`); a wait before accepting a gap in fog 2026-12-17 (`Behaviour.gap_wait`). Still open: a driver on a clear link seeing into a bank. Per-street speed limits done 2026-12-12 (`avlab.linkmask.set_limit`). Per-copy limits done 2026-12-13 (`Behaviour.vsl` with `J["link_vsl"]`, a fog-triggered variable limit). Partial compliance done 2026-12-14 (`Behaviour.vsl_comply`). Compliance tied to driver speed done 2026-12-15 (`Behaviour.vsl_comply_fast`). Still open: compliance tied to `aggr`. Night (pedestrians seen late, cars seen by their lights) done 2026-12-21 (`Behaviour.sight_ped`); still open: lit crosswalks.
+   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Sight at junction gap acceptance done 2026-12-16 (`Behaviour.sight_gap`); a wait before accepting a gap in fog 2026-12-17 (`Behaviour.gap_wait`). Still open: a driver on a clear link seeing into a bank. Per-street speed limits done 2026-12-12 (`avlab.linkmask.set_limit`). Per-copy limits done 2026-12-13 (`Behaviour.vsl` with `J["link_vsl"]`, a fog-triggered variable limit). Partial compliance done 2026-12-14 (`Behaviour.vsl_comply`). Compliance tied to driver speed done 2026-12-15 (`Behaviour.vsl_comply_fast`). Still open: compliance tied to `aggr`. Night (pedestrians seen late, cars seen by their lights) done 2026-12-21 (`Behaviour.sight_ped`); street lights per crosswalk done 2026-12-22 (`Behaviour.lit_plan`); still open: lit crosswalks.
 4. ~~**AV sensor noise**~~ (done 2026-11-20, second run: `avlab.sensornoise`, range / speed error and missed detections on the leader,
    per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
@@ -26,11 +26,16 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 
 ## What to try next (running list)
 
+0000000000000000. **Street lights** (2026-12-22): lighting the 60 crosswalks with the most past strikes cut strikes to 0.28x a
+   random plan (0.20 to 0.38); a rule without crash data failed in a new city (1.29, 0.92 to 1.83). Next: the plan from
+   realistic data (1 to 5 strikes city-wide) against an empirical Bayes ranking; a budget curve K = 10 to 200; the rule
+   without its traffic term in a third area; pedestrian fatality risk from impact speed on the crash log.
+
 000000000000000. **Night** (2026-12-21): with pedestrians seen only within 30 m, a half-AV city cut its human drivers'
    pedestrian strike rate to 0.79x (0.62 to 0.99, p 0.040), on fewer strikes than planned. Next: replicate on a new seed
    with 96 copies; a `sight_ped` dose curve 15 to 60 m (calibrate to the dark/light pedestrian risk of clock-change
-   studies, Sullivan and Flannagan, *Accid. Anal. Prev.* 2002); lit crosswalks
-   by link mask; split strikes by whether the human's leader was an AV (`avlab.crashlog`).
+   studies, Sullivan and Flannagan, *Accid. Anal. Prev.* 2002); ~~lit crosswalks
+   by link mask~~ (done 2026-12-22, `Behaviour.lit_plan`); split strikes by whether the human's leader was an AV (`avlab.crashlog`).
 
 00000000000000. **Who hits whom** (2026-12-18): in fogged half-AV Oakland humans struck AVs in 85 % of mixed rear-ends,
    but AVs were rear-ended at 0.58x the human rate per hour. Next: the pair split on a clear day with 4x copies; the other
@@ -166,6 +171,70 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
 
 ---
+
+## 2026-12-22 - Street lights: which crosswalks should a dark city light?
+What changed: a default-off simulator field, `Behaviour.lit_plan`, read with `J["leg_lit"]`, a bool array [plans, crosswalks].
+At night (`sight_ped` > 0) a lit crosswalk is seen as by day, and each copy can use its own lighting plan in one compiled
+program. New tools `avlab.lights` (strike counts per crosswalk, planner, tests) and `avlab.lights_plot`; tests in
+`tests/test_lights.py`. Changed: `xnet/sim.py` (one field, one lookup in four crosswalk masks).
+Why: FHWA credits intersection lighting with up to 42 % fewer nighttime pedestrian injury crashes
+([Proven Safety Countermeasures: Lighting](https://highways.dot.gov/safety/proven-safety-countermeasures/lighting)), but a city lights
+only some sites. Choosing sites by past crashes overstates the gain, because some were picked for bad luck (regression to
+the mean: Hauer, *Observational Before-After Studies in Road Safety*, 1997;
+[NCHRP 17-18(3)](https://onlinepubs.trb.org/onlinepubs/nchrp/NCHRP17-18%283%29/Process/process_sections/6.3.htm)).
+How it works:
+
+```
+seen(crosswalk) = by day, or AV, or distance <= sight_ped, or leg_lit[lit_plan - 1, crosswalk]
+train (dark, seed 22):  k_i = strikes at crosswalk i;  q_i = vehicle passages (vehicle-seconds x limit / length);  r_i = pedestrian rate
+plans, K = 60 of 608:   past strikes = top K by k_i;   cars x pedestrians = top K by q_i r_i;   random = 4 draws of K
+rule (no crash data):   top 10 % by q_i u_i^2 r_i,  u_i = highest limit at which traffic reaches i with no signal or stop sign (else 0)
+```
+
+With no plan the result does not change: per-copy counters for a fixed seed are identical (`avlab.speedcheck`, 16 copies x 200
+steps), and every crosswalk lit gives the same run as daylight (`tests/test_lights.py`). Speed: three interleaved pairs of 5
+runs, medians 2.313, 2.376, 2.822 s before and 2.380, 2.378, 2.207 s after. The first, not interleaved, comparison read 2.159
+and 2.050 s before, 2.292 and 2.302 s after; the machine drifts by more than 5 %. The compiled step has the same count of
+every operation (24069 in total) before and after, so the feature costs nothing when it is off.
+
+Experiments (each written before its test run, `results/daily/2026-12-22/predictions.md`). Exact conditional Poisson test on
+strikes per vehicle-km, two-sided $p < 0.05$, human drivers only, `sight_ped` 30 m, 600 s after a 120 s warm-up.
+H1 (Oakland, fresh seed 23, 48 copies per arm): past-strikes plan / random plan, $\mathrm{RR} < 1$; expected 0.6, power above 0.95.
+H2 (Squirrel Hill, never used to build the rule, seed 26, 72 copies per arm, K = 38 of 385): rule / random plan,
+$\mathrm{RR} < 1$; expected 0.5, power about 0.89.
+
+Result (`results/lights/lights.json`, `results/lights/transfer.json`, `results/lights/sites.json`):
+
+| city | plan | strikes | vehicle-km | per 1000 km |
+|---|---|---|---|---|
+| Oakland | no lights | 227 | 57513 | 3.95 |
+| Oakland | random | 196 | 57666 | 3.40 |
+| Oakland | most cars x pedestrians | 218 | 58182 | 3.75 |
+| Oakland | past strikes | 56 | 58675 | 0.95 |
+| Squirrel Hill | random | 62 | 60921 | 1.02 |
+| Squirrel Hill | rule | 80 | 60871 | 1.31 |
+
+| test | RR (95 %) | p |
+|---|---|---|
+| H1 past strikes / random | 0.28 (0.20 to 0.38) | 6.1e-20 |
+| H2 rule / random, new city | 1.29 (0.92 to 1.83) | 0.13 |
+| S1 past strikes / cars x pedestrians | 0.25 (0.19 to 0.34) | 3.0e-24 (Holm: reject) |
+| S2 random / no lights | 0.86 (0.71 to 1.05) | 0.13 (Holm: keep) |
+
+H1 met its bar. Lighting the 10 % of crosswalks with the most past strikes removed three quarters of strikes (0.24x no lights,
+0.18 to 0.33). Those sites held 94 % of strikes in training and 77 % in the fresh dark copies: that gap is the
+regression to the mean, and a before-after study would have booked it as a benefit of the lights.
+H2 failed. The rule was no better than random in a city it had not seen. Afterwards (not pre-registered) the counts show why.
+One half of the rule carries over: crosswalks reached with no signal or stop sign took 213 of 237 strikes in Oakland and 139 of
+142 in Squirrel Hill. The other half does not: among those on 40 km/h streets, the busiest are no more dangerous (Oakland: 52 of
+170 crosswalks, 47 of 134 strikes; Squirrel Hill random arm: 38 of 120, 11 of 60). In Oakland the rule had looked good because 8 crosswalks on faster streets took 79 strikes. Squirrel Hill has none.
+Limits: 48 copies x 10 min of strikes is far more data per crosswalk than a real city has, so the past-strikes plan is
+flattered. "Lit" means perfect sight, at any distance, and pedestrians do not adjust. S1's rival plan is weak by design: it put 98 % of
+its lights at signals, where few strikes happen. One seed per test.
+GIF: [docs/img/lights.gif](img/lights.gif) (a third seed: 24 dark and 24 lit copies, 115 against 18 strikes in 8 minutes).
+Figure: [docs/img/lights.png](img/lights.png).
+Next: the past-strikes plan with realistic data (1 to 5 strikes in the whole city) against an empirical Bayes ranking; a
+budget curve K = 10 to 200; the rule with no traffic term, on uncontrolled crosswalks only, in a third area.
 
 ## 2026-12-21 - Night: pedestrians seen late, cars seen by their lights
 What changed: a default-off simulator field, `Behaviour.sight_ped` [m]. A human driver sees a pedestrian on a crosswalk
