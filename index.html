@@ -534,6 +534,30 @@
     </div>
 
     <div class="result">
+      <figure><img width="734" height="532" src="img/nets/forks.gif" alt="One moment of the city forked into five futures with different AV actions" loading="lazy"></figure>
+      <div class="text">
+        <div><h3>Neural nets only this simulator can train</h3>
+          <p>The simulator knows hidden driver traits and can replay one moment with a single change. Six small networks learn from that. The occlusion belief finds hidden road users at AUROC 0.97, and only 1.6&nbsp;% of crashes hinge on one mistake. <a href="https://github.com/haggler3/av_world/blob/main/docs/NEURAL_NETS.md">method and results</a>.</p></div>
+      </div>
+    </div>
+
+    <div class="result">
+      <figure><img width="763" height="403" src="img/autotag/av2_scene.gif" alt="A real Argoverse 2 scene with its tags drawn on a live timeline" loading="lazy"></figure>
+      <div class="text">
+        <div><h3>A scene auto-tagger for real logs</h3>
+          <p>Taggers trained on simulator truth label real Argoverse 2 scenes, including things nobody can annotate, such as a hidden road user ahead (AUROC 0.96). Uncertain tags go to review. <a href="https://github.com/haggler3/av_world/blob/main/docs/AUTOTAG.md">method and results</a>.</p></div>
+      </div>
+    </div>
+
+    <div class="result">
+      <figure><img width="1950" height="546" src="img/realism/distributions.png" alt="Headway, closest following and time-to-collision distributions for real, stored and patched drivers" loading="lazy"></figure>
+      <div class="text">
+        <div><h3>Closing the gap to real traffic</h3>
+          <p>The gap to Argoverse 2 traffic splits into sensor, scene and drivers. A patch to the drivers takes it from 2.25 to 0.85. A classifier can still tell simulated vehicles by their jerk. <a href="https://github.com/haggler3/av_world/blob/main/docs/SIM2REAL.md">method and results</a>.</p></div>
+      </div>
+    </div>
+
+    <div class="result">
       <figure><img width="672" height="392" src="img/lightseb.gif" alt="Animation: two maps of Boston. As the strike record grows, the past-strikes plan moves its 93 lights from busy signalled streets to strike sites; the empirical Bayes plan covers most strikes from the start" loading="lazy"></figure>
       <div class="text">
         <div><h3>Lights from a short record, and which strikes kill</h3>
