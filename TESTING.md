@@ -71,7 +71,7 @@ by cause where one is known (stalled car, pile-up, distracted driver, masked ped
   be tested by exporting the scene to a sensor simulator. Weather is only road friction (and fog in the offline sensor model).
 * **Highways and fast roads.** The networks are urban, up to 40 mph, at most two lanes each way.
 * **Crash severity and what follows a crash.** Impacts are slower than real ones (pedestrian impacts average 24 mph against 43 mph in the
-  Tempe case), and there are no post-crash dynamics.
+  Tempe case), and there are no post-crash dynamics. `avlab.severity` turns pedestrian impact speeds into a risk of death with a published curve.
 * **Realism of everyday driving.** The simulated drivers predict real Argoverse 2 vehicles about 2x worse than constant velocity at 5 s,
   and everyday near-misses are 4-6x thinner than in real traffic (40x for tight following). Fitting drivers to real logs closes part of
   this ([INCIDENT_AUDIT.md](INCIDENT_AUDIT.md), [DATA_IMPORT.md](DATA_IMPORT.md)).
