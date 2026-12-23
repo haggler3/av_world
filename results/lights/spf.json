@@ -1,0 +1,12 @@
+{
+ "a": [
+  0.0,
+  3.7049839592675573,
+  5.117841702539709
+ ],
+ "b": 0.6273627868176559,
+ "alpha": 3.755946547373802,
+ "nll": 415.3385340307673,
+ "converged": true,
+ "source": "oakland train.json (seed 22) and squirrel_hill transfer.json random arm (seed 26)"
+}

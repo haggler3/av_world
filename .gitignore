@@ -27,3 +27,4 @@ results/brakedemand/quick.json
 results/*/*_quick.json
 formal/.lake/
 health.log
+results/daily/*/*.log

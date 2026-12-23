@@ -102,21 +102,25 @@ def make_plans(strikes, expo, k, draws=4, seed=0):
     return np.stack([top(strikes, expo, k), top(expo, strikes, k)] + rnd)
 
 
-def simulate(plan_of_copy, seed, seconds, warm_s=120.0, leg_lit=None, area="oakland", sight=SIGHT):
-    """Night copies without AVs, copy e under lighting plan plan_of_copy[e] (0 = dark). Returns (net, crash table,
+def simulate(plan_of_copy, seed, seconds, warm_s=120.0, leg_lit=None, area="oakland", sight=SIGHT, vsl=None):
+    """Night copies without AVs, copy e under lighting plan plan_of_copy[e] (0 = dark). area: any city easy.simulate knows.
+    vsl: optional city-wide speed limit [m/s] per copy (0 = the posted limits). Returns (net, crash table,
     vehicle-seconds per link [E, L], counters [E, NM]) measured after the warm-up."""
     import jax
     import jax.numpy as jnp
     from avlab import crashlog as CL
+    from av_world import easy
     from examples import _common as C
-    from xnet import network as NW
     from xnet import sim as X
-    net, _, _ = NW.build(area)
+    net = easy._build(area)[0]
     J, nh = X.to_jnp(net), jnp.asarray(net["nh"])
     if leg_lit is not None:
         J["leg_lit"] = jnp.asarray(leg_lit, bool)
     E = len(plan_of_copy)
-    B = jax.tree.map(lambda *x: jnp.asarray(x, jnp.float32), *[C.calibrated(sight_ped=sight, lit_plan=float(p)) for p in plan_of_copy])
+    if vsl is not None:
+        J["link_vsl"] = jnp.ones(len(net["link_len"]), bool)
+    vs = [0.0] * E if vsl is None else vsl
+    B = jax.tree.map(lambda *x: jnp.asarray(x, jnp.float32), *[C.calibrated(sight_ped=sight, lit_plan=float(p), vsl=float(v)) for p, v in zip(plan_of_copy, vs)])
     st = jax.vmap(X.reset, in_axes=(0, None, None))(jax.random.split(jax.random.PRNGKey(seed), E), J, 1024)
     lg = CL.Logger(J, nh, B, cap=256, chunk_s=60.0)
     st, _ = lg.run(st, warm_s)
