@@ -104,7 +104,7 @@ A failed hypothesis is a result. It does not stop the merge (step 5).
   no clipped text. Open every image with the Read tool before committing.
 - Add a dated entry at the top of `docs/DAILY.md` (format in section 7). Update the "Foundations backlog" and
   "What to try next" lists there.
-- Update `README.md` where today's change belongs: the guide table, the "What we found" table, or the API section.
+- Update `README.md` where today's change belongs: the "Features" table (one row, with a command that runs), the guide table, the "What we found" table, or the API section.
   Remove any claim the change makes stale.
 - Add a card to `docs/index.html` and check with a Playwright screenshot that a 360 px wide page has no sideways scroll.
 
@@ -147,12 +147,14 @@ is next. Leave out the earlier days and link to `docs/DAILY.md` for them.
 only branches whose merge would change no file. Do not delete any other branch, and do not widen the script's rule.
 If a delete fails, say so once in the notification and move on.
 
-**Old work that never reached `main`** (`HAS_WORK`). Take one item per run, the oldest first, for at most 15 minutes. Branches with the same
+**Old work that never reached `main`** (`HAS_WORK`). The owner wants this work fitted in, not thrown away. Take one item per run, the oldest first, for at most 15 minutes. Branches with the same
 work count as one item.
 1. Read its diff against `main`. Is the capability missing from `main`?
 2. If it is missing, port it onto the newest `main`, run its tests, and put it through the same questions as in step 5. If all are yes,
-   push it to `main` as its own commit that names the old branch and pull request.
-3. If `main` already does the same thing another way, or the port fails, write one line for it under "## Old branches" in `docs/DAILY.md` (create it after "What to try next"):
+   push it to `main` with a real merge commit (`git merge --no-ff`), so that the branch's history is kept and the sweep can see it is in.
+   Add a row for it to "Features" in `README.md` with a command you ran yourself, and its DAILY entry if `main` lacks one. A feature whose
+   test failed is still a feature: the row says that it failed.
+3. If both do the same thing, keep one implementation and both sets of results. Only if the port still fails after that, write one line for it under "## Old branches" in `docs/DAILY.md` (create it after "What to try next"):
    branch, commit, verdict, reason. Do not take that item again on later days.
 4. Do not delete the branch or close the pull request in either case, because that work exists nowhere else in that form. List the ones that
    are ready to delete in the notification, and let the owner decide. Delete them when the owner says so.

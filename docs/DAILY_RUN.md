@@ -1,3 +1,5 @@
+> Kept for the record. The daily run now follows [the daily-research skill](../.claude/skills/daily-research/SKILL.md).
+
 # Daily research run: the prompt (paste into the scheduled task)
 
 The routine's stored prompt cannot be edited from a session. This is the revised text. It replaces steps 1-3 of the old prompt; steps 0 and 4-6 (set up, clean up, publish, artifact) stay as they were.

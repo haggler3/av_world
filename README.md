@@ -103,6 +103,47 @@ Results and figures: [examples/](examples/README.md).
 
 <img src="docs/img/example_av_share.png" width="900" alt="Crashes per 1,000 vehicle-hours against the share of AVs in Oakland: they halve at about 55 % AVs">
 
+## Features
+
+Everything below runs on a CPU. `--quick` is a smoke run of about a minute or two; without it, the command repeats the published experiment.
+Results that failed their test say so.
+
+**Models that learn from the simulator**
+
+| feature | what you get | try it | details |
+|---|---|---|---|
+| Simulator-only neural nets | six networks trained on exact forks and hidden driver traits; the occlusion belief finds hidden road users at AUROC 0.97 | `av-world nets list` | [NEURAL_NETS](docs/NEURAL_NETS.md), [training guide](docs/TRAINING_NETS.md) |
+| Scene auto-tagger | tags real Argoverse 2 logs and simulated runs, with calibrated confidence and a query language | `av-world tag explain` | [AUTOTAG](docs/AUTOTAG.md) |
+| Learned sim agents | a next-token model drives every vehicle; imitation alone fails (3875 crashes), one DAgger round brings it to 11 | `python -m dwm.simagents --quick` | [WORLD_MODELS](docs/WORLD_MODELS.md) |
+| World-model upgrades | conservative imagination (exploitation gap 1.54 to 0.31), agent tokens, multi-step loss, SIGReg, terminal value; some help, some do not | `av-world nets train conservative --quick` | [WORLD_MODEL_UPGRADES](docs/WORLD_MODEL_UPGRADES.md) |
+| Self-forcing world model | training on its own rollouts cuts the 3 s open-loop error from 0.82 to 0.63 | `python -m wmplan.data 60 && python -m wmplan.exposure --quick` | [Daily log](docs/DAILY.md) |
+| Camera question-answer data | image, question and answer sets for a driving VLM, answers read from ground truth | `python -m vlm.data out_dir` (after `av-world export-perception`) | [`vlm/data.py`](vlm/data.py) |
+
+**Realism and scale**
+
+| feature | what you get | try it | details |
+|---|---|---|---|
+| Sim-to-real patch | IDM+, a fitted headway table and smooth acceleration noise take the gap to real traffic from 2.25 to 0.85 | `av-world realism explain` | [SIM2REAL](docs/SIM2REAL.md) |
+| Eleven city areas | San Francisco, Phoenix, Austin, Los Angeles and Paris join Pittsburgh, New York, Chicago and Boston | `easy.simulate("paris")` | [CITIES](docs/CITIES.md) |
+| Paired worlds | common random numbers: a driver keeps the same dice in two worlds, so differences need fewer runs (variance 1.3 to 3.4x lower) | `easy.paired(...)`, `Behaviour(crn=1)` | [WORLD_MODEL_UPGRADES](docs/WORLD_MODEL_UPGRADES.md#1-identity-keyed-common-random-numbers) |
+| Risk transport test | effects measured in a riskier world do not carry over: the fog rate ratio falls from 3.02 to 1.12 | `python -m avlab.transport --quick` | [results](results/transport/README.md) |
+| Butterfly test | a 1 mm nudge leaves no trace after 8 minutes, a 10 cm one changes the day | `python -m avlab.butterfly --quick` | [Daily log](docs/DAILY.md) |
+| Paper draft | the simulator as an instrument for counting crashes | [paper/main.pdf](paper/main.pdf) | [paper/](paper/README.md) |
+
+**Finding and explaining crashes**
+
+| feature | what you get | try it | details |
+|---|---|---|---|
+| Failure logs for other AV tools | each crash as an 11 s scenario, exported to Waymo, Argoverse 2, ScenarioNet, GPUDrive, CommonRoad, OpenSCENARIO, CARLA and more | `python -m avlab.failurelog --quick` | [FAILURE_LOGS](docs/FAILURE_LOGS.md) |
+| Crash partners | the crash log names the other vehicle in rear-end, junction and lane-change crashes | `python -m avlab.crossparty --quick`, `avlab.whojunc`, `avlab.rearpartner` | [Daily log](docs/DAILY.md) |
+| Barrier shield test | the lane falsifier with a safety shield: avoidable failures at a 2 s delay fall from 14,602 to 2 of 131,072 | `python -m avlab.shieldstack --quick` | [Daily log](docs/DAILY.md) |
+| Failure probability | importance sampling for rare failures; plain Monte Carlo was better in our test (failed) | `python -m avlab.pfail --quick` | [Daily log](docs/DAILY.md) |
+| Reflex sensor with a track hold | bridges sensor dropouts by coasting the last reading; no measurable gain (failed) | `python -m avlab.reflexholdbench --quick` | [Daily log](docs/DAILY.md) |
+| AV watch time | how long you must watch a car to tell it is an AV: AUC 0.63 at 3 s, 0.80 at 60 s for the PPO driver | `python -m avlab.watchtime --quick` | [Daily log](docs/DAILY.md) |
+
+<img src="docs/img/nets/forks.gif" width="440" alt="One moment of the city forked into five futures with different AV actions"> <img src="docs/img/nets/occlusion.gif" width="300" alt="The AV's view: visible cars, hidden cars and the network's belief where the hidden ones are">
+<img src="docs/img/autotag/av2_scene.gif" width="440" alt="A real Argoverse 2 scene with its tags drawn on a live timeline">
+
 ## What it is
 
 * **`xnet`**, an area simulator built from open map data (Pittsburgh's Oakland, Squirrel Hill and Downtown, Midtown Manhattan, the Chicago Loop, central Boston, any OpenStreetMap city, Argoverse 2 / Waymo maps):
