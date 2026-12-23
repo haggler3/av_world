@@ -25,6 +25,7 @@ results/notebooks/
 results/easy/
 results/brakedemand/quick.json
 results/*/*_quick.json
+results/*/quick.json
 formal/.lake/
 health.log
 results/daily/*/*.log

@@ -105,7 +105,8 @@ Results and figures: [examples/](examples/README.md).
 
 ## Features
 
-Everything below runs on a CPU. `--quick` is a smoke run of about a minute or two; without it, the command repeats the published experiment.
+Everything below runs on a CPU, from a checkout of this repository. `--quick` is a smoke run of one to a few minutes; without it, the command repeats
+the published experiment.
 Results that failed their test say so.
 
 **Models that learn from the simulator**
@@ -117,7 +118,7 @@ Results that failed their test say so.
 | Learned sim agents | a next-token model drives every vehicle; imitation alone fails (3875 crashes), one DAgger round brings it to 11 | `python -m dwm.simagents --quick` | [WORLD_MODELS](docs/WORLD_MODELS.md) |
 | World-model upgrades | conservative imagination (exploitation gap 1.54 to 0.31), agent tokens, multi-step loss, SIGReg, terminal value; some help, some do not | `av-world nets train conservative --quick` | [WORLD_MODEL_UPGRADES](docs/WORLD_MODEL_UPGRADES.md) |
 | Self-forcing world model | training on its own rollouts cuts the 3 s open-loop error from 0.82 to 0.63 | `python -m wmplan.data 60 && python -m wmplan.exposure --quick` | [Daily log](docs/DAILY.md) |
-| Camera question-answer data | image, question and answer sets for a driving VLM, answers read from ground truth | `python -m vlm.data out_dir` (after `av-world export-perception`) | [`vlm/data.py`](vlm/data.py) |
+| Camera question-answer data | image, question and answer sets for a driving VLM, answers read from ground truth | `python -m bev.data new_york 0 && python -m vlm.data out_dir` (without a display, prefix `xvfb-run -a`) | [`vlm/data.py`](vlm/data.py) |
 
 **Realism and scale**
 
