@@ -1,0 +1,144 @@
+{
+ "date": "2026-12-20",
+ "formula": "Q=U*R*p/sqrt(b+e); select argmax Q + 1.2*p~*sqrt(N)/(1+n)",
+ "candidates": [
+  {
+   "idea": "junction/lane-change other party in diag + crashlog (backlog 1)",
+   "files": "xnet/sim.py diag, avlab/crashlog.py",
+   "build_min": 8,
+   "exp_min": 10,
+   "prior": 0.7,
+   "U": 4,
+   "R": 4,
+   "Q": 2.64,
+   "checks": 2
+  },
+  {
+   "idea": "speed benchmark failing test (backlog 5)",
+   "files": "tests/test_speed.py",
+   "build_min": 6,
+   "exp_min": 6,
+   "prior": 0.6,
+   "U": 3,
+   "R": 2,
+   "Q": 1.039,
+   "checks": 1
+  },
+  {
+   "idea": "seeds on every AVBench row (backlog 6)",
+   "files": "avrl/bench",
+   "build_min": 15,
+   "exp_min": 20,
+   "prior": 0.5,
+   "U": 4,
+   "R": 3,
+   "Q": 1.014,
+   "checks": 0
+  },
+  {
+   "idea": "vsl compliance tied to aggr",
+   "files": "xnet/sim.py Behaviour",
+   "build_min": 12,
+   "exp_min": 10,
+   "prior": 0.6,
+   "U": 2,
+   "R": 3,
+   "Q": 0.768,
+   "checks": 0
+  },
+  {
+   "idea": "clear-link driver seeing into a fog bank",
+   "files": "xnet/sim.py",
+   "build_min": 20,
+   "exp_min": 10,
+   "prior": 0.4,
+   "U": 3,
+   "R": 3,
+   "Q": 0.657,
+   "checks": 0
+  },
+  {
+   "idea": "pair split on a clear day with 4x copies",
+   "files": "avlab/whohit",
+   "build_min": 2,
+   "exp_min": 12,
+   "prior": 0.5,
+   "U": 1,
+   "R": 3,
+   "Q": 0.401,
+   "checks": 0
+  },
+  {
+   "idea": "rear-ended rate by AV share 0.1-0.9",
+   "files": "avlab/whohit",
+   "build_min": 3,
+   "exp_min": 14,
+   "prior": 0.6,
+   "U": 2,
+   "R": 3,
+   "Q": 0.873,
+   "checks": 0
+  },
+  {
+   "idea": "transition zone upstream of fog bank",
+   "files": "xnet link masks",
+   "build_min": 15,
+   "exp_min": 10,
+   "prior": 0.4,
+   "U": 2,
+   "R": 3,
+   "Q": 0.48,
+   "checks": 0
+  },
+  {
+   "idea": "vsl dose curve 30-56 km/h",
+   "files": "avlab/vsl",
+   "build_min": 3,
+   "exp_min": 10,
+   "prior": 0.7,
+   "U": 1,
+   "R": 2,
+   "Q": 0.388,
+   "checks": 0
+  },
+  {
+   "idea": "junction crash sight dose curve 20-80 m",
+   "files": "avlab/foggap",
+   "build_min": 3,
+   "exp_min": 12,
+   "prior": 0.7,
+   "U": 1,
+   "R": 3,
+   "Q": 0.542,
+   "checks": 0
+  }
+ ],
+ "checks": [
+  {
+   "candidate": 0,
+   "check": "grep xnet/sim.py: near/ci/cidx/hit and ss_other exist in step; partner of a junction crash is the car on the other side of the hit conflict point; diag block only",
+   "result": "hook exists, p 0.7 -> 0.8"
+  },
+  {
+   "candidate": 0,
+   "check": "8-copy 300 s probe, sight 30 m + sight_gap, p_av 0.5: 4 junction rows, all with a party, all reciprocal",
+   "result": "works; too few crashes at 30 m, use 20 m; p -> 0.85"
+  },
+  {
+   "candidate": 1,
+   "check": "avlab/speedcheck.py exists; a wall-clock test on shared 4-core CI would be flaky",
+   "result": "p 0.6 -> 0.4"
+  },
+  {
+   "candidate": 0,
+   "check": "--quick of avlab.crossparty at sight 20 m: HH 14, HA 5, AA 0",
+   "result": "effect visible, power enough with 96 copies"
+  }
+ ],
+ "kept": "junction/lane-change other party (foundations backlog 1, last open part)",
+ "dropped": {
+  "speed benchmark": "timing test flaky on shared CPU",
+  "AVBench seeds": "build+exp > budget left after setup",
+  "others": "re-runs or dose curves of existing tools (not foundational) or lower Q"
+ }
+}

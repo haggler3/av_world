@@ -8,7 +8,8 @@ unchanged simulator step with `diag=True` (which already exposes the per-vehicle
     role (rear-end striker, junction conflict, lane change, pedestrian, other / struck) and the reference link
     (the link, or the approach link of the junction move for a car in a box);
   * for rear-end rows, the other party: the slot, AV flag, kind and speed of the leader it ran into (2026-12-18;
-    the struck leader is not itself a wreck in xnet, so it has no row of its own);
+    the struck leader is not itself a wreck in xnet, so it has no row of its own); for junction and lane-change rows,
+    the car on the other side of the conflict point or the car cut into (2026-12-20), which have rows of their own;
   * the vehicle-seconds spent on each link (cars in a junction box count on their approach link).
 
 The log does not change the dynamics: the state after a logged run equals the state after a plain run (see
@@ -26,7 +27,8 @@ import numpy as np
 
 FIELDS = ("t", "copy", "slot", "trk", "s", "v", "av", "kind", "role", "link", "patched", "other", "other_av", "other_kind", "other_v",
           "partner", "p_av", "p_kind", "p_v", "p_wreck")
-# other*: the vehicle a rear-end striker ran into (its slot, AV flag, kind and speed before contact); -1 for other roles
+# other*: the other party (slot, AV flag, kind, speed before contact): the leader a rear-end striker ran into, the car on
+# the other side of a junction conflict point, or the car a lane changer cut into; -1 for other roles or when unknown
 # partner: slot of the other vehicle in a rear-end (the leader for the striker, the striker for the struck car), -2 for a
 # pedestrian strike, -1 when the step does not name one (junction, lane change, close pass: see `pair_rest`).
 # p_av, p_kind, p_v: the partner's AV flag, kind and speed before contact (-1 when partner < 0); p_wreck: the partner was
@@ -56,10 +58,10 @@ def log_step(st, net, beh, nh, buf_rows, n, expo):
     new = d["crashed"] & (st.wreck_t <= 0)
     role = jnp.where(d["ped_hit"], 4, jnp.where(d["ss"], 3, jnp.where(d["in_hit"], 2, jnp.where(d["rear"], 1, 0))))
     patched = net["link_patch"][link] if "link_patch" in net else jnp.zeros_like(new)
-    rear_end = (role == 1) & (d["lead"] >= 0)
-    la = jnp.maximum(d["lead"], 0)
-    other = jnp.where(rear_end, d["lead"], -1)
-    o_av, o_kind, o_v = (jnp.where(rear_end, x[la].astype(jnp.float32), -1.0) for x in (st.av, st.kind, st.v))
+    other = jnp.where(role == 1, d["lead"], jnp.where(role == 2, d["in_other"], jnp.where(role == 3, d["ss_other"], -1)))
+    known = other >= 0
+    la = jnp.maximum(other, 0)
+    o_av, o_kind, o_v = (jnp.where(known, x[la].astype(jnp.float32), -1.0) for x in (st.av, st.kind, st.v))
     N = st.v.shape[0]
     slots = jnp.arange(N)
     rear = d["rear"] & (d["lead"] >= 0)

@@ -1057,6 +1057,19 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
         return out, dict(obs=obs, u=u_pol, aux=aux, reward=jnp.where(av0, reward, 0.0), valid=av0, done=ended, a_rule=a_rule,
                          margins=margins, crash=crash_av, near=near, red=red_av) | bar
     if diag:
+        # the other party of junction and lane-change crashes (diag only; the step itself is unchanged): for a car in a hit
+        # conflict zone, a car on the other side of that conflict point (a new wreck if there is one); for a lane changer,
+        # the car in the target lane it cut into. -1 when there is none.
+        near_b = vb & (s_body[:, None] + 1.0 > cs) & (s_body[:, None] - st.length[:, None] - 1.0 < cs)  # as in the collisions
+        sl = jnp.broadcast_to(jnp.arange(N)[:, None], near_b.shape)
+        o_any = jnp.full(2 * C + 1, -1).at[jnp.where(near_b, cidx, 2 * C)].max(sl, mode="drop").at[2 * C].set(-1)
+        o_new = jnp.full(2 * C + 1, -1).at[jnp.where(near_b & ~wreck[:, None], cidx, 2 * C)].max(sl, mode="drop").at[2 * C].set(-1)
+        o_slot = jnp.where(o_new >= 0, o_new, o_any)
+        o_side = jnp.where(vb, ci * 2 + 1 - cside, 2 * C)
+        in_other = jnp.where(near_b & hit[jnp.maximum(ci, 0)], o_slot[o_side], -1).max(1)
+        in_other = jnp.where(in_hit & (in_other != jnp.arange(N)), in_other, -1)
+        ss_party = jnp.where(ss_crash, ss_other, -1)
+        bar = bar | dict(in_other=in_other, ss_other=ss_party, j_other=in_other, lc_other=ss_party)  # j_, lc_: names used by avlab.whojunc
         return out, bar | dict(obs=obs, mv=mv, enter=enter, sig_ok=sig_ok, gap_ok=gap_ok, room_ok=room_ok, room=room, cw_busy=cw_busy, dist=dist,
                          lead=lead_any, gap_lead=gap_lead, s_state=s_state, must_lc=must_lc, crashed=crashed, rear=rear,
                          ped_hit=ped_hit, in_hit=in_hit, ss=ss_crash, occ=(valid & occ).any(1), arriving=(valid & arriving).any(1),

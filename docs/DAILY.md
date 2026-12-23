@@ -374,6 +374,67 @@ Next: replicate H1 on a new seed with 96 copies; a `sight_ped` dose curve 15 to 
 pedestrian risk of clock-change studies (Sullivan and Flannagan, *Accid. Anal. Prev.* 2002); lit crosswalks (a link mask, as
 `J["link_fog"]`); split human strikes by whether the leader was an AV (crash log).
 
+## 2026-12-20 - The other party of junction and lane-change crashes
+What changed: `xnet.sim.step(diag=True)` returns two new arrays: `in_other`, a car on the other side of the junction conflict
+point that was hit, and `ss_other`, the car a lane changer cut into (-1 when there is none). The code sits inside the
+`if diag:` branch, so the plain step is untouched. `avlab.crashlog` fills the `other*` columns of junction and lane-change
+rows from them. New: `avlab.crossparty` (experiment and tests), `avlab.crossparty_plot`, `tests/test_crossparty.py`;
+`tests/test_whohit.py` now expects a party on junction and lane-change rows.
+Overlap: the 2026-12-19 run built the same capability (`j_other`, `lc_other`, `avlab.whojunc`) in PR #6, which is still
+open (its H1, a mixing test, was not met). This run started from `main` and did not see it until the end, so this branch
+repeats the `diag` change under other names. Merge only one of the two; this run's new part is the partner-rate test.
+Why: the 2026-12-18 run could split rear-end crashes by pair but not junction crashes, the type that fog at junction gaps
+raised tenfold (2026-12-16). Real AV crash reports show the same gap: the California DMV reports name the other party, and
+most AV-involved junction collisions there involve a human-driven car that entered the AV's path (Pokorny and Høye,
+*Traffic Safety Research*, 2022).
+How it works:
+
+```
+in step(diag=True), after the collision masks:
+    near_b[i, k]  = car i's body overlaps conflict point k of its junction path    (the same test the collision uses)
+    slot[c, side] = highest slot overlapping (c, side), preferring cars that are not already wrecks
+    in_other[i]   = slot[c, 1 - side_i] for a hit conflict c that car i overlaps, if car i is a junction crash, else -1
+    ss_other[i]   = the target-lane car the lane changer collided with, if car i sideswiped, else -1
+crash log row: other = lead (rear-end) | in_other (junction) | ss_other (lane change); other_av, other_kind, other_v from it
+pairs: keep junction rows with slot < other (each crash has two rows that point at each other)
+```
+
+$n_{HH}, n_{HA}, n_{AA}$ are junction pairs by type; $x_A, x_H$ are AV and human vehicle-hours. A human row's partner is an
+AV $n_{HA}$ times and a human $2 n_{HH}$ times, so $\mathrm{RR} = (n_{HA}/x_A)/(2 n_{HH}/x_H)$ compares how often each type is
+the other party of a human's junction crash, per hour on the road.
+
+Experiment (written before the run, `results/daily/2026-12-20/predictions.md`): Oakland, calibrated drivers, `p_av` 0.5,
+human sight 20 m with `sight_gap` (AVs see as usual), 96 copies, seed 20, 120 s warm-up, 600 s measured. H1: RR < 1, exact
+conditional Poisson test, two-sided $p < 0.05$, and a copy-level bootstrap interval (2000 resamples) below 1 because the two
+rows of a human pair are dependent. Expected RR about 0.5 with about 35 pairs per arm (power about 0.8). Secondary (Holm
+over 2): S1 involvement per hour AV / human < 1; S2 AV + AV pairs against random pairing, $n_{AA} \sim \mathrm{Binomial}(m, a^2)$
+with $a$ the AV share of involvements. A `--quick` run (8 copies) was seen before the full run: RR 0.22 (0.07 to 0.57).
+
+Result (`results/crossparty/crossparty.json`):
+
+| pair | human + human | human + AV | AV + AV |
+|---|---|---|---|
+| junction crashes | 312 | 93 | 0 |
+
+| test | estimate (95 %) | p |
+|---|---|---|
+| H1 AV as the other party of a human, per hour, AV / human | 0.19 (0.15 to 0.24); bootstrap 0.15 to 0.24 | 1.4e-69 |
+| S1 junction-crash involvement per hour, AV / human | 0.16 (0.13 to 0.20) | 6.6e-91 (Holm: reject) |
+| S2 AV + AV pairs, observed vs random pairing | 0 vs 5.3 expected | 0.0079 (Holm: reject) |
+
+H1 met its bar: success. An AV was the other party of a fogged human's junction crash 27.9 times per 1000 AV-hours against
+143.6 for human-driven vehicles. The effect is larger than predicted (0.19, expected 0.5). The pair does not say who erred, so
+it does not show that AVs avoid fogged drivers; it shows they are hit far less often than a human in the same traffic.
+Limits: one seed, one city, fog on humans only. Of 816 junction rows, all had a party and 810 formed reciprocal pairs (6
+rows sit in conflict points with more than two cars). No sideswipes occurred, so `ss_other` is tested only for its shape.
+Speed: the non-diag step is unchanged and its per-copy counters for 16 copies at seed 0 are identical before and after.
+Timing (median of 5 runs of 200 steps x 16 copies) in two rounds: 1.863 s before, 2.061 s after (ratio 1.106); then 1.986 s
+after, 2.199 s before (0.903). The first-round ratio breaks the 1.05 bar; the reversed second round shows it is machine
+noise on shared cores, as expected for code that the non-diag program never traces (`results/daily/2026-12-20/speed.json`).
+GIF: [docs/img/crossparty.gif](img/crossparty.gif) (a fogged car and an AV collide in a junction). Figure:
+[docs/img/crossparty.png](img/crossparty.png).
+Next: who had priority in each pair; the same split with clear sight; the lane-change party where sideswipes happen.
+
 ## 2026-12-19 - The other party of junction and lane-change crashes
 What changed: `xnet.sim.step(diag=True)` now also returns `j_other`, the vehicle on the other side of the conflict point
 of a junction crash, and `lc_other`, the car a crashing lane changer cut into (-1 when there is none). They are computed

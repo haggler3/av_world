@@ -1,0 +1,14 @@
+{
+ "note": "avlab.speedcheck, 200 steps x 16 Oakland copies, median of 5; two rounds in alternating order",
+ "round1": {
+  "before_s": 1.863,
+  "after_s": 2.061,
+  "ratio": 1.106
+ },
+ "round2": {
+  "after_s": 1.986,
+  "before_s": 2.199,
+  "ratio": 0.903
+ },
+ "metrics_identical_16_copies_seed0": true
+}
