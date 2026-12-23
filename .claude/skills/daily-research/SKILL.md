@@ -1,6 +1,6 @@
 ---
 name: daily-research
-description: The daily av_world run. Makes one foundational change to the repository, tests it with one pre-registered experiment, writes it up in plain English and math, and merges it into main automatically when the experiment succeeds and every check passes. Use when the scheduled daily routine fires or when asked to "run the daily".
+description: The daily av_world run. Makes one foundational change to the repository, tests it with one pre-registered experiment, writes it up in plain English and math, merges it into main when every check passes, and cleans up after itself (one artifact page, no leftover branches). Use when the scheduled daily routine fires or when asked to "run the daily".
 ---
 
 # Daily research run for av_world
@@ -8,6 +8,12 @@ description: The daily av_world run. Makes one foundational change to the reposi
 You have about 75 minutes of wall-clock time on 4 CPU cores. You work alone and nobody is watching.
 Each day has one job: **make the repository more capable, then prove the change works with one experiment.**
 A day that only re-runs an old analysis on new random seeds is a failed day.
+
+**What a finished run leaves behind** (the owner asked for this on 2026-12-23; where the routine's stored prompt says otherwise
+about history on the page, branches or merging, follow this file):
+- one artifact page, "av_world daily", that holds this run only;
+- the work on `main`, or one branch with one pull request that names the check that failed;
+- no other branch from this run, and no job branch whose work is already in `main`.
 
 ## 0. Set up (5 min)
 
@@ -20,6 +26,7 @@ A day that only re-runs an old analysis on new random seeds is a failed day.
 5. Start the health check in the background:
    `python3.13 -m pytest -q -x tests/test_ideas.py tests/test_easy.py tests/test_examples.py > health.log 2>&1 &`.
    If a test that passed before now fails, fixing it is today's change.
+6. List the job's leftover branches: `python scripts/daily_sweep.py` (read-only). Step 6 deals with them.
 
 ## 1. Pick today's foundational change (10 min)
 
@@ -53,7 +60,8 @@ Keep **one** foundational change. Save candidates, scores and checks to `results
 
 ## 2. Build it (25 min)
 
-- Work on a branch: `git checkout -b daily/<YYYY-MM-DD>`.
+- Work on the branch the session starts on. Do not create or push a second branch. If something requires you to push before the
+  merge, push to the session's own branch; step 6 deletes it.
 - Put new code where it belongs (`xnet/` for the simulator, `avrl/` for learning, `avlab/` for analysis, `av_world/` for the API).
 - **Changes to `xnet/` are allowed** only under these rules:
   1. The new behaviour is off by default (a field in `Behaviour`, an argument, or a flag).
@@ -81,10 +89,12 @@ The experiment shows the new capability doing something real. Before running it,
   $p_{(j)}$ only if $p_{(i)} \le 0.05/(m - i + 1)$ for every $i \le j$.
 
 Run it in the background with a log file. Report every interval as a 95 % interval. Check every number in the prose against
-the saved results file.
+the saved results file. If a secondary result contradicts other evidence in the same data, rerun it on a fresh seed before you call it
+a finding.
 
 **The experiment is successful when** H1 meets its bar as written in advance, the result file reproduces the numbers in the
 write-up, and no check in step 2 failed. Anything else is not successful. Say so plainly and keep the result.
+A failed hypothesis is a result. It does not stop the merge (step 5).
 
 ## 4. Show it (10 min)
 
@@ -92,30 +102,64 @@ write-up, and no check in step 2 failed. Anything else is not successful. Say so
   `xnet.render.animate` or a zoomed `avlab.blackbox` animation.
 - One or two figures: background `#0d1117`, one colour-blind-safe palette, labels on the lines instead of a legend box,
   no clipped text. Open every image with the Read tool before committing.
-- Add a dated entry at the top of `docs/DAILY.md` (format in section 6). Update the "Foundations backlog" and
+- Add a dated entry at the top of `docs/DAILY.md` (format in section 7). Update the "Foundations backlog" and
   "What to try next" lists there.
 - Update `README.md` where today's change belongs: the guide table, the "What we found" table, or the API section.
   Remove any claim the change makes stale.
 - Add a card to `docs/index.html` and check with a Playwright screenshot that a 360 px wide page has no sideways scroll.
 
-## 5. Check, merge, publish (5 min)
+## 5. Check and merge (5 min)
 
 1. Run the test files you touched plus `tests/test_xnet.py` and `tests/test_env.py`.
-2. Commit with a message that says what was added and what the experiment found. No model names.
-3. Push the branch `daily/<date>` and open a pull request into `main`. The PR body is the DAILY entry.
-4. **Merge rule.** Squash-merge the pull request yourself, with the GitHub merge tool, if and only if all of these hold:
-   - every test you ran passes, and the health check from step 0 still passes;
-   - the default-off regression test and the speed check passed (when `xnet/` changed);
-   - the experiment is successful as defined in step 3.
-   Otherwise leave the pull request open, add the label `needs-review` if possible, and say in the notification
-   which condition failed.
-5. Update the one living artifact page "av_world daily" (find it with the Artifact list action; update its URL in place and
-   keep the dated history). Put the newest day at the top.
-6. Send one notification (see section 7).
+2. **Decide on the merge, every run.** Answer each line with yes or no, and put the answers in the DAILY entry under "Merge:".
 
-If time runs short, skip to step 5 with what you have. Never merge something unfinished.
+   | question | needed |
+   |---|---|
+   | Does every test you ran pass, and does the health check from step 0 still pass? | yes |
+   | If `xnet/` changed: did the default-off regression test and the speed check pass? | yes, or `xnet/` unchanged |
+   | Does every number in the prose match the results file? | yes |
+   | Is the code complete, and does the write-up say plainly if H1 failed? | yes |
+   | Does it apply to the newest `origin/main` without a conflict you cannot resolve? | yes |
 
-## 6. How to write
+   Whether H1 met its bar is **not** on the list. Tested code with a null result goes to `main`. A README row or website card for it
+   must say that it failed.
+3. All yes: `git fetch origin main`, put the work on top of it as one commit, and push it to `main`. The message says what was added and
+   what the experiment found. No model names. No pull request is needed.
+4. If an answer is no, first try to fix it (at most 10 minutes). For a conflict, rebuild the change on the new `main` and run the tests again.
+   Never skip or weaken a test to get a yes.
+5. Still no: push one branch `daily/<date>` and open one pull request. Its first line names the question that failed and what would fix it.
+
+## 6. Clean up (10 min)
+
+Only outputs of this job are yours to clean: the artifact "av_world daily", and the branches that `scripts/daily_sweep.py` lists
+(`claude/exciting-bohr-*` and `daily/*`). Leave every other artifact and branch alone, `gh-pages` included.
+
+**The page.** There is one page, updated in place at its existing URL (find it with the artifact list; it is
+`a4e511a4-33f8-4af1-9daa-fba42e88d764`). Write it new for this run: date, search table, prediction, result, images, what changed, what
+is next. Leave out the earlier days and link to `docs/DAILY.md` for them.
+- First check that each day on the old page has an entry in `docs/DAILY.md`. If one is missing (days that stayed on a branch), add a
+  short entry before you drop it from the page.
+- Publish with `publish_files`, mode `replace`, and name only this run's files. That takes the old images off the page. The page's
+  version history still has them.
+- If an earlier run made a second "av_world daily" page, do not delete it. Name it in the notification.
+
+**Branches already in `main`.** Run `python scripts/daily_sweep.py --delete --mine <session branch>` after the push to `main`. It deletes
+only branches whose merge would change no file. Do not delete any other branch, and do not widen the script's rule.
+If a delete fails, say so once in the notification and move on.
+
+**Old work that never reached `main`** (`HAS_WORK`). Take one item per run, the oldest first, for at most 15 minutes. Branches with the same
+work count as one item.
+1. Read its diff against `main`. Is the capability missing from `main`?
+2. If it is missing, port it onto the newest `main`, run its tests, and put it through the same questions as in step 5. If all are yes,
+   push it to `main` as its own commit that names the old branch and pull request.
+3. If `main` already does the same thing another way, or the port fails, write one line for it under "## Old branches" in `docs/DAILY.md` (create it after "What to try next"):
+   branch, commit, verdict, reason. Do not take that item again on later days.
+4. Do not delete the branch or close the pull request in either case, because that work exists nowhere else in that form. List the ones that
+   are ready to delete in the notification, and let the owner decide. Delete them when the owner says so.
+
+If time runs short, do the merge, the page and the `--delete` sweep, and skip the old work. Never merge something unfinished.
+
+## 7. How to write
 
 Write for a smart reader who has not seen the code. Use plain English and math.
 
@@ -128,7 +172,7 @@ Write for a smart reader who has not seen the code. Use plain English and math.
   define), "leverage", "showcase", dashes used as asides, "not X but Y" sentences, or a closing summary that repeats the text.
 - Pseudocode must describe what the code actually does.
 
-The DAILY entry has exactly these parts:
+The DAILY entry has exactly these parts, in this order:
 
 ```
 ## <date> - <what was added, in under 10 words>
@@ -138,16 +182,18 @@ How it works: pseudocode or equations.
 Experiment: H1, the test, the sample size and power, written before the run.
 Result: a table, then 2-3 sentences. Success or not, and why.
 Limits: 1-3 sentences.
+Merge: yes, or no and which question of step 5 failed.
 Next: 1-3 items.
 ```
 
-## 7. The notification and the final reply
+## 8. The notification and the final reply
 
 One notification, plain text, in this order:
 
 ```
 <date>: added <capability>. Experiment <succeeded|failed>: <H1 result with interval and p>.
-Merged into main | PR #<n> left open because <condition>.
+Merged into main (<commit>) | PR #<n> left open because <question that failed>.
+Cleaned: <n> branches deleted, <m> with unmerged work left. Old work today: <branch>: merged | superseded | port failed.
 Tests: <passed>/<run>. Page: <artifact link>
 ```
 
