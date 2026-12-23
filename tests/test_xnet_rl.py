@@ -10,7 +10,7 @@ xnet = pytest.importorskip("xnet")
 from xnet import network as NW  # noqa: E402
 from xnet import sim as X  # noqa: E402
 
-pytestmark = pytest.mark.skipif(not os.path.exists(os.path.join(os.path.dirname(NW.__file__), "..", "data", "pgh_segments.parquet")),
+pytestmark = pytest.mark.skipif(not (os.path.exists("data/pgh_segments.parquet") or os.path.exists("av_world/_data/pgh_areas.parquet")),
                                 reason="needs av_world's python -m pgh.fetch")
 
 

@@ -11,7 +11,7 @@ from nets import mindreader as MR
 from nets import occlusion as OC
 from nets import sbi as SB
 
-needs_data = pytest.mark.skipif(not os.path.exists("data/pgh_segments.parquet"), reason="needs python -m pgh.fetch")
+needs_data = pytest.mark.skipif(not (os.path.exists("data/pgh_segments.parquet") or os.path.exists("av_world/_data/pgh_areas.parquet")), reason="needs python -m pgh.fetch")
 
 
 def test_auroc_and_grouped_bootstrap():

@@ -107,7 +107,8 @@ def trained(f, out_dir=None):
 
 def missing_data(f):
     need = []
-    if "city" in f.needs and not os.path.exists("data/pgh_segments.parquet"):
+    bundled = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "av_world", "_data", "pgh_areas.parquet")
+    if "city" in f.needs and not (os.path.exists("data/pgh_segments.parquet") or os.path.exists(bundled)):  # the package ships the areas
         need.append("the Pittsburgh map data (python -m pgh.fetch)")
     if "av2" in f.needs and not os.path.isdir(os.environ.get("AV2_ROOT", "data/av2")):
         need.append("Argoverse 2 scenarios in data/av2 (av-world fetch-av2 data/av2 --n 400) or AV2_ROOT")

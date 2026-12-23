@@ -4,7 +4,7 @@ import jax
 import numpy as np
 import pytest
 
-pytestmark = pytest.mark.skipif(not os.path.exists("data/pgh_segments.parquet"), reason="needs python -m pgh.fetch")
+pytestmark = pytest.mark.skipif(not (os.path.exists("data/pgh_segments.parquet") or os.path.exists("av_world/_data/pgh_areas.parquet")), reason="needs python -m pgh.fetch")
 
 
 @pytest.fixture(scope="module")

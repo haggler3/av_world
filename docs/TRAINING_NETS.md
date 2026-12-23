@@ -37,7 +37,7 @@ They write to `results/nets/quick/`, so they never overwrite the full results. E
 
 | feature needs | what to get |
 |---|---|
-| `city`: the Pittsburgh road network | `python -m pgh.fetch` (all the city features) |
+| `city`: the Pittsburgh road network | ships with the package (Oakland, Squirrel Hill, Downtown); `python -m pgh.fetch` for all of Pittsburgh |
 | `av2`: real Argoverse 2 scenarios | `av-world fetch-av2 data/av2 --n 400` (public bucket, no account), or point `AV2_ROOT` at your folder |
 | `logs`: AV decision logs `data/world.bin`, `data/env.bin` | made by `small_av_world` and `python -m avrl.worldmodel collect-env` ([WORLD_MODELS.md](WORLD_MODELS.md)) |
 
@@ -160,7 +160,7 @@ The design, the ten methods and the results are in [SIM2REAL.md](SIM2REAL.md).
 
 | symptom | fix |
 |---|---|
-| `... needs: the Pittsburgh map data` | `python -m pgh.fetch` |
+| `... needs: the Pittsburgh map data` | reinstall the package, or `python -m pgh.fetch` |
 | `... needs: Argoverse 2 scenarios` | `av-world fetch-av2 data/av2 --n 400`, or `export AV2_ROOT=/path/to/scenarios` |
 | `FileNotFoundError: ..._params.pkl` when loading | train it first; for a quick run, `load(name, quick=True)` |
 | out of memory during collection | try `--quick` first; for a full run lower the copies or minutes in the module's `collect()` defaults (e.g. `nets/mindreader.py`) |

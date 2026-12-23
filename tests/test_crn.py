@@ -40,7 +40,7 @@ def test_thinning_is_monotone():
     assert (low & ~high).sum() == 0 and 0.8 < high.sum() / max(low.sum(), 1) / 2 < 1.2
 
 
-needs_data = pytest.mark.skipif(not os.path.exists("data/pgh_segments.parquet"), reason="needs python -m pgh.fetch")
+needs_data = pytest.mark.skipif(not (os.path.exists("data/pgh_segments.parquet") or os.path.exists("av_world/_data/pgh_areas.parquet")), reason="needs python -m pgh.fetch")
 
 
 @pytest.fixture(scope="module")
