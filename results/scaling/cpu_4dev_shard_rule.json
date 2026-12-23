@@ -1,0 +1,67 @@
+{
+ "info": {
+  "platform": "cpu",
+  "device_kind": "cpu",
+  "n_devices": 4,
+  "jax": "0.12.1",
+  "cpu_count": 4,
+  "machine": "x86_64",
+  "area": "oakland",
+  "steps": 150,
+  "p_av": 0.25,
+  "policy": "rule",
+  "shard": true
+ },
+ "rows": [
+  {
+   "copies": 4,
+   "s_per_rollout": 0.1661,
+   "compile_plus_first_s": 6.65,
+   "area_steps_per_s": 3611.7368634818213,
+   "sim_s_per_s": 722.3473726963642,
+   "vehicles_per_copy": 455.1666666666667,
+   "vehicle_steps_per_s": 1643942.2290281423,
+   "ms_per_step": 1.107500394185384
+  },
+  {
+   "copies": 8,
+   "s_per_rollout": 0.3421,
+   "compile_plus_first_s": 6.86,
+   "area_steps_per_s": 3507.233947073371,
+   "sim_s_per_s": 701.4467894146742,
+   "vehicles_per_copy": 448.25,
+   "vehicle_steps_per_s": 1572117.6167756384,
+   "ms_per_step": 2.2809998194376626
+  },
+  {
+   "copies": 16,
+   "s_per_rollout": 0.7643,
+   "compile_plus_first_s": 10.58,
+   "area_steps_per_s": 3140.100351401473,
+   "sim_s_per_s": 628.0200702802946,
+   "vehicles_per_copy": 441.875,
+   "vehicle_steps_per_s": 1387531.8427755258,
+   "ms_per_step": 5.095378557840983
+  },
+  {
+   "copies": 32,
+   "s_per_rollout": 1.4666,
+   "compile_plus_first_s": 21.31,
+   "area_steps_per_s": 3272.8367991884825,
+   "sim_s_per_s": 654.5673598376966,
+   "vehicles_per_copy": 443.15625,
+   "vehicle_steps_per_s": 1450378.082790371,
+   "ms_per_step": 9.777450561523438
+  },
+  {
+   "copies": 64,
+   "s_per_rollout": 3.7686,
+   "compile_plus_first_s": 38.41,
+   "area_steps_per_s": 2547.389735400643,
+   "sim_s_per_s": 509.4779470801286,
+   "vehicles_per_copy": 447.765625,
+   "vehicle_steps_per_s": 1140633.5569902535,
+   "ms_per_step": 25.123756726582844
+  }
+ ]
+}

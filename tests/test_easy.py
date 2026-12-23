@@ -95,3 +95,17 @@ def test_pyproject_extras_cover_every_optional_package():
     from av_world import doctor
     needed = {pip for _, pip, _, group, _ in doctor.PACKAGES if group not in ("core", "dev")}
     assert needed <= declared | {"jupyterlab"}, needed - declared
+
+
+def test_easy_falsify_finds_failures_and_the_barrier_shield_removes_them():
+    from av_world import easy
+    r = easy.falsify(scenarios=4096, seed=1)
+    assert 0 < r["failures"] < r["scenarios"] and r["rate_ci95"][0] <= r["rate"] <= r["rate_ci95"][1]
+    assert (r["worst"]["min_gap_m"] <= 0).all() and r["worst"]["ego_speed_mps"].between(6, 15).all()
+    assert easy.falsify(scenarios=4096, seed=1, shield="cbf")["failures"] <= r["failures"] // 10
+
+
+def test_easy_paired_runs_both_worlds_on_the_same_dice():
+    from av_world import easy
+    df = easy.paired({}, {}, minutes=0.5, copies=2)
+    assert set(df["outcome"]) >= {"crashes", "speed_kmh"} and (df["B - A"].abs() < 1e-9).all()   # identical worlds, identical outcomes

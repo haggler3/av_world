@@ -28,3 +28,41 @@ results/*/*_quick.json
 formal/.lake/
 health.log
 results/daily/*/*.log
+
+# nets: large regenerable datasets and prediction dumps
+results/nets/forks.npz
+results/nets/mindreader_windows.npz
+results/nets/occlusion_samples.npz
+results/nets/*_preds.npz
+results/nets/quick/
+
+# autotag: content-hashed stage cache and smoke runs
+results/autotag/cache*/
+results/autotag/smoke/
+results/autotag/quick/
+
+# realism: stage caches and quick runs
+results/realism/cache*/
+results/realism/quick/
+results/realism_full.log
+
+# dwm.simagents training pairs (80 MB; rebuilt by `python -m dwm.simagents --stage data`)
+results/simagents/train_data.npz
+results/simagents_quick/
+
+# paper build files (main.pdf is kept)
+paper/*.aux
+paper/*.log
+paper/*.bbl
+paper/*.blg
+paper/*.out
+paper/*.fdb_latexmk
+paper/*.fls
+paper/build.log
+paper/tmlr/*.aux
+paper/tmlr/*.bbl
+paper/tmlr/*.blg
+paper/tmlr/*.fdb_latexmk
+paper/tmlr/*.fls
+paper/tmlr/*.log
+paper/tmlr/*.out

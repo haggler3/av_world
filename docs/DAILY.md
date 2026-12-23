@@ -946,6 +946,39 @@ GIF: `docs/img/fog.gif` (one copy at 20 m, zoomed on the busiest signal; 4 crash
 
 ---
 
+## 2026-12-07 - A barrier shield layer in the lane falsifier (`avlab.shieldstack`)
+
+**What changed.** `avlab.falsify.simulate` and `_sim` take an optional `shield="cbf"` (default None, results unchanged). The shield caps the AV's acceleration with `xnet.sim.cbf_bound` read on the true gap and leader speed, whatever the perception stack shows the policy. `simulate` also returns the distance travelled (`dist`). New `avlab/shieldstack.py` (paired grid, exact McNemar test, exact bounds), `avlab/shieldstack_plot.py`, `tests/test_shieldstack.py` (3 tests, one pins the shield-off counts recorded before the change), `docs/img/shieldstack.png`, `docs/img/shieldstack.gif`, `results/shieldstack/shieldstack.json`, `results/daily/2026-12-07/` (search, predictions). `xnet/` is untouched.
+**Why.** The city simulator's AVs run behind an envelope, but the lane falsifier tested only the perception stack alone. Prior art: control barrier function filters recover delay-free safety when the delay is modelled or the filter is conservative ([Integral CBFs with input delay, arXiv 2603.24566](https://arxiv.org/pdf/2603.24566); [Connected cruise control with CBFs, arXiv 2309.00074](https://arxiv.org/pdf/2309.00074)). A search found no study that puts perception latency inside the filter's inputs; here the filter reads the truth, so it is an upper bound on what a barrier can do.
+
+**How it works.**
+```
+a_policy = idm(perceive(truth, delay, reflex))            # unchanged
+if shield == "cbf":
+    a = min(a_policy, cbf_bound(true gap, v, true leader speed, leader accel = 0))   # h = g - d0 - tau v - (v^2 - vl^2)/2b
+grid: the same N = 131,072 scenarios in every cell (delay 1, 2, 3 s x reflex 0, 10 m x shield off, on)
+test: exact McNemar on the paired failure flags; exact bounds on counts; distance ratio by bootstrap over scenarios
+```
+**Experiment** (`results/daily/2026-12-07/predictions.md`, written after an 8192-scenario probe that showed 0 shielded failures).
+H1: at 2.0 s delay and no reflex the shielded rate is below 0.1 % and below the unshielded rate (McNemar p < 0.05). H2: the shield adds no failures in any of 6 cells. H3 (speed cost): distance ratio shielded / unshielded, among scenarios where the unshielded AV does not fail, has a 95 % interval inside 0.95 to 1.00. Power: about 14,000 unshielded failures expected at 2.0 s, so power is near 1.
+**Result.**
+
+| delay, reflex | no shield | barrier shield | shield-only failures | distance ratio (95 %) |
+|---|---|---|---|---|
+| 1.0 s, 0 m | 3,339 (2.55 %) | 0 | 0 | 1.015 (1.014 to 1.015) |
+| 2.0 s, 0 m | 14,602 (11.14 %) | 2 (0.0015 %, 95 % 0.0002 to 0.0055 %) | 0 | 1.007 (1.007 to 1.008) |
+| 3.0 s, 0 m | 33,618 (25.65 %) | 3 | 0 | 0.992 (0.992 to 0.993) |
+| 1.0 s, 10 m | 96 | 0 | 0 | 1.002 |
+| 2.0 s, 10 m | 529 | 0 | 0 | 0.994 |
+| 3.0 s, 10 m | 854 | 0 | 0 | 0.988 |
+
+H1 met (McNemar p below 1e-300 in the 2.0 s cell; the shielded rate is 0.0015 %). H2 met: no shield-only failure in 6 of 6 cells. H3 not met as written: ratios are 0.988 to 1.015 and exceed 1 in three cells, so the speed cost is at most 1.2 % and in some cells the shield is faster. I did not test why; the likely reason is that the comparison set still contains unavoidable crashes that the shield turns into stops that continue. The experiment is successful on H1.
+**Limits.** The shield reads the truth, so this is the best case for a barrier; a shield fed the delayed view is the open question. One lane family, one reference driver, no delay on the reference. The five shielded failures (2 at 2 s, 3 at 3 s) were not inspected.
+**Next.** Feed the shield the delayed (and predicted) view and find the delay where it stops being enough; inspect the 5 shielded failures; give the reference driver the same delay.
+GIF: `docs/img/shieldstack.gif`. Figure: `docs/img/shieldstack.png`.
+
+---
+
 ## 2026-12-06 - Latency budget at a finer control step, and the reflex dose curve (`avlab.latfine`)
 
 **What changed.** New `avlab/latfine.py` (a `step(dt)` context manager that sets the DT constants of the lane falsifier for the length of a block, a shared-scenario grid, exact nesting tests), `avlab/latfine_plot.py`, `tests/test_latfine.py` (4 tests), `docs/img/latfine.png`, `docs/img/latfine.gif`, `results/latfine/latfine.json`, `results/daily/2026-12-06/` (search and predictions). `xnet/` and the default 0.2 s behaviour of `avlab.falsify` are untouched.
@@ -1042,6 +1075,40 @@ The ratio is far above the predicted 2 to 5 because the failure region is one br
 
 ---
 
+## 2026-12-03 - Failure probability estimator (`avlab.pfail`), experiment failed
+
+**What changed.** New `avlab/pfail.py` (cross-entropy importance sampling and plain Monte Carlo for the failure probability $p$ of the
+`avlab.falsify` scenario family), `avlab/pfail_plot.py`, `tests/test_pfail.py`, an `ablate` argument on `falsify.simulate`
+("cut" removes the cut-in car, "brake" removes the leader's braking; default `None` is unchanged), `docs/img/pfail.png`, `docs/img/pfail.gif`.
+`xnet/` is untouched.
+**Why.** `falsify` finds failing scenarios but does not say how often they occur. Rare-event estimation by cross-entropy importance sampling is
+standard (Rubinstein and Kroese, the cross-entropy method; used for AV safety by Zhao et al., [arXiv 1707.04680](https://arxiv.org/abs/1707.04680)).
+
+**How it works.** Let $\theta \in [0,1]^7$ be a scenario and $q$ a proposal density (10-30 % uniform plus a product of Betas).
+```
+q0 = uniform
+for stage 1..S: draw n from q; score with smooth_score; elite = lowest rho*n; weight 1/q;
+                refit each Beta by weighted moments; blend with alpha
+draw n_f from the final q;  p_hat = mean( 1[fail(theta)] / q(theta) )   (unbiased)
+```
+Plain Monte Carlo: $\hat p = k/1024$. Truth: 1022 failures in 262144 uniform draws, $p = 0.00390$.
+**Experiment** (`results/daily/2026-12-03/predictions.md`). H1: at 1024 simulations the importance estimator has a smaller mean squared error
+than Monte Carlo; 60 paired repeats, two-sided Wilcoxon, p < 0.05. Secondary (Holm, m=2): bias within 15 %, interval coverage at least 90 %.
+
+**Result** (`results/falsify/pfail.json`). H1 failed, in the wrong direction.
+
+| estimator | relative sd of $\hat p$ | MSE ratio MC / estimator (95 %) |
+|---|---|---|
+| Monte Carlo | 0.56 | 1 |
+| CE importance, as pre-registered | 1.40 | 0.16 (0.07 to 0.44), Wilcoxon p 2.4e-5 |
+| CE importance, tuned on other seeds (not tested) | 0.87 | 0.41 |
+
+Importance sampling was about 6 times noisier. The median final draw held 1 failure (tuned: 1.5), so most estimates rest on one or zero hits. Secondary:
+bias +5 % (SE 18 %, p 0.77) holds, coverage of the 95 % interval was 62 % (bar 90 %) and fails.
+The likely cause, not tested: the smooth score ranks near-avoidable scenarios first, and those are not the scenarios that fail.
+**Limits.** One scenario family and one AV. A probe showed all 85 failures in 16384 draws need both hazards (leader braking and the cut-in), so ablation gives a single failure mode.
+**Next.** Subset simulation (multilevel splitting) on the plain score; an elite defined by the failure indicator once a failure is found (restart CE from found failures).
+
 ## 2026-12-02 - Falsification search with restarts (`avlab.falsify.cem2`)
 
 **What changed.** `avlab/falsify.py` gained `cem2` (R independent CEM restarts, optional smooth score), `experiment2`, `summarise2` and a
@@ -1076,6 +1143,33 @@ The "restarts + smooth" and "restarts only" rows are identical for the same reas
 still find something, so random is also fine at this budget.
 **Next.** A failure classifier or a mixture that spreads restarts across modes; falsify the latency stack with the envelope on;
 distinct-mode counts (the median distinct count is 6, same as failures).
+
+## 2026-12-01 - plateau-free score and restarts for the falsification search
+
+**What changed.** `avlab/falsify.py` gains `smooth_score` (adds `smooth` to `simulate` output), `cem_restarts` (R restarts of G generations, later restarts start away from earlier ones) and `--restarts` (the 40-seed comparison). New `avlab/falsify_restarts_plot.py`, 2 tests in `tests/test_falsify.py`. `xnet/` is untouched.
+
+**Why.** Plain CEM stalled on 2026-11-30 (see Next 32). The score gave every unavoidable scenario 50, so the search had no slope there; restarts follow the standard remedy for premature convergence of CEM.
+
+**How it works.** Score for the AV minimum gap $g$ and the reference minimum gap $g_{ref}$: $s = \min(g,100) - \min(g_{ref},100)$ if $g_{ref} > 0$, else $20 - g_{ref}$. Lowest wins. Each restart starts from $N(0.5, 0.3^2)$; from restart 2 on, generation 1 keeps the 128 of 512 draws farthest from earlier restarts' final means. Budget 1024 runs in every arm.
+
+**Experiment.** H1 (written before the run, `results/daily/2026-12-01/predictions.md`): restarts (R=4, G=2) find more distinct avoidable failures per seed than plain CEM, 40 paired seeds, two-sided Wilcoxon p < 0.05. Three secondary tests, Holm corrected.
+
+**Result.**
+
+| arm | median distinct | mean distinct | seeds with a failure (of 40) |
+|---|---|---|---|
+| plain CEM | 1 | 22.8 | 26 |
+| smooth score, one run | 2 | 3.0 | 34 |
+| restarts | 3 | 3.7 | 38 |
+| uniform random | 4 | 4.0 | 40 |
+
+H1 failed: median paired difference +2 (95% 0.5 to 2), Wilcoxon p = 0.29. The mean for plain CEM is pulled up by 7 seeds that found 60 to 200 distinct points in one region. Secondary, Holm: seeds with a failure, restarts vs plain 38 vs 26 (13 vs 1 discordant), p = 0.0055; restarts vs random p = 1.0; smooth score alone vs plain p = 1.0. The clean-sensor AV had 0 failures in 40 seeds. Restarts fix the stalls but no search beat uniform random here. Figure `docs/img/falsify_restarts.png`, GIF `docs/img/falsify_restarts.gif`, data `results/falsify/falsify_restarts.json`.
+
+**Limits.** Failures are about 0.4% of the cube, so 1024 random runs already cover it; a search can only win where failures are rarer or the space larger. The R=4, G=2 setting was picked on a 10-seed probe.
+
+**Next.** Falsify a harder system (the latency stack with the envelope) where random finds nothing; a failure classifier as the score.
+
+---
 
 ## 2026-11-30 - a falsification search with an avoidability reference
 
@@ -1131,6 +1225,73 @@ whatever near-miss it meets first. The reference is a simple reaction-time model
 differently. One lane, one policy.
 
 **Next.** CEM with restarts or a mixture; a smoother score; falsify learned policies and the envelope.
+
+---
+
+## 2026-11-29 - a track hold for the reflex sensor
+
+**What changed.** New `avlab/reflexhold.py`: the faulty 10 m reflex of `avlab.reflexfault` with a track hold. After a reflex
+reading, a miss no longer drops the reflex at once; the last reading is coasted at constant velocity for up to `hold_s`.
+New: `avlab/reflexholdbench.py` (cells and tests), `avlab/reflexhold_plot.py` (scripted-outage GIF, figure),
+`tests/test_reflexhold.py` (3 tests: `hold_s = 0` equals `avlab.reflexfault` step for step with misses and noise on; a held
+track closes at $(v - v_\ell)\,\Delta t$ per step through a 1 s outage; the track expires after `hold_s`). `xnet/` is untouched.
+
+**Why.** On 2026-11-28 bursty reflex misses cost 3.6 times the crashes of a perfect reflex. Trackers keep an unassigned track
+alive by prediction alone for a few frames ("coasting"), and detector failures that persist in time need such memory
+([arXiv 1907.11306](https://arxiv.org/abs/1907.11306); radar recovery of missed tracks, [arXiv 2604.13571](https://arxiv.org/abs/2604.13571)).
+
+**How it works.** Per AV row and per 0.2 s step, with true gap $g$, own speed $v$, leader speed $v_\ell$, and the same random
+draws as `avlab.reflexfault`:
+
+```
+obs_lr      = latency.perceive(obs_true)                     # 2.0 s delayed view, constant-velocity prediction
+miss_t, g_r = as avlab.reflexfault                           # Markov misses, noisy reflex range
+det   = true leader and g <= 10 and not miss_t
+track : if det: (g_h, v_h, age) = (g_r, v_l, 0)
+        elif age < hold_s / 0.2: g_h -= (v - v_h) * 0.2; age += 1     # coast
+        else, or if g_h > 10: no track
+use   = (det or track) and (obs_lr shows no leader or g_h < shown gap)
+shown = (g_h, v_h) where use, else obs_lr's leader
+```
+
+**Experiment** (pre-registered in `results/daily/2026-11-29/predictions.md`). Setup of 2026-11-27/28 (Oakland, keys 43000+i,
+half AVs, friction 1.0, envelope off, IDM, 120 s warm-up, 600 s), reflex misses 15 % of steps in bursts of mean 1.0 s; the saved
+cell `fb` (no hold) is the reference. H1: with a 1.0 s hold, $\mathrm{RR} = \lambda_\text{h10} / \lambda_\text{fb} < 1$, exact
+conditional Poisson test, two-sided $p < 0.05$, expected RR about 0.35. Power: 32 copies for `h10`, about 0.93 at RR 0.35.
+Secondary (Holm, $m = 2$): S1 `h10` vs perfect reflex (expected near 1); S2 a 0.4 s hold vs `fb` (expected about 0.6).
+
+**Result** (`results/reflexhold/reflexhold.json`).
+
+| cell | AV crashes / AV-hours | per AV-hour (95 %) | AV speed (km/h) | hard brakes / AV-h |
+|---|---|---|---|---|
+| 2.0 s delay, no reflex (saved) | 272 / 576.7 | 0.472 (0.417-0.531) | 13.67 | 22.9 |
+| + perfect 10 m reflex (saved) | 7 / 587.1 | 0.012 (0.005-0.025) | 14.13 | 26.9 |
+| + reflex, 15 % misses in 1 s bursts (saved) | 25 / 586.2 | 0.043 (0.028-0.063) | 14.10 | 27.1 |
+| + 0.4 s hold | 29 / 586.7 | 0.049 (0.033-0.071) | 14.10 | 26.9 |
+| + 1.0 s hold (32 copies) | 46 / 1161.8 | 0.040 (0.029-0.053) | 14.15 | 26.5 |
+
+| test | RR (95 %) | p |
+|---|---|---|
+| **H1: 1.0 s hold / no hold** | **0.93 (0.56-1.58)** | **0.80** |
+| S1: 1.0 s hold / perfect reflex | 3.32 (1.49-8.72) | Holm 0.0023 |
+| S2: 0.4 s hold / no hold | 1.16 (0.66-2.06) | Holm 0.68 |
+
+**Not successful**: H1 missed its bar. The hold left the bursty-miss crash rate where it was, and still 3.3 times the perfect
+reflex (S1). It cost nothing either: speed and hard brakes are unchanged. Post hoc, the scripted cut-in (figure, right) shows why
+the prediction was wrong. A hold needs one reading to coast. If the outage begins on the step the cut-in enters reflex range, the
+AV makes contact with or without a hold; if it begins one reading later, the 1.0 s hold keeps a 7.1 m margin where no hold
+makes contact. A burst is already running on 15 % of entries, while a new burst starts on a given step only with probability
+$q = 0.15 / (5 \cdot 0.85) = 0.035$, so the case the hold can fix (a reading, then a burst on the next step: $0.85 \cdot 0.035 = 0.03$) is about 5 times rarer than the case it cannot (arithmetic, not a
+measured split of the crashes).
+
+**Limits.** The mechanism is from a scripted lane and the Markov arithmetic, not from labelled crashes in the city runs. The
+`h10` cell has twice the copies of the reference, on keys 43000-43031; one random stream.
+
+**Next.** Label each city crash by whether the reflex had a reading of that leader before the burst (extend `avlab.latencyattr`);
+a second, independent reflex (two sensors with separate burst chains); a reflex with longer range so a burst at entry still
+leaves time for a reading.
+
+Figures: `docs/img/reflexhold_cutin.gif`, `docs/img/reflexhold.png`. Results: `results/reflexhold/*.json`.
 
 ---
 
@@ -1260,6 +1421,92 @@ Figures: `docs/img/reflex_cutin.gif`, `docs/img/reflex.png`. Results: `results/r
 
 ---
 
+## 2026-11-27 (third run) - cross-comparable failure logs in 10 AV tool formats
+
+**What changed.** New `avlab/failurelog.py` (simulate a city with a 30 s history ring and cut every crash into an 11 s, 10 Hz
+scenario in one schema), `avlab/failure_export.py` (Waymo Open Motion proto JSON and TFRecord, Argoverse 2, ScenarioNet,
+GPUDrive, CommonRoad, OpenSCENARIO + OpenDRIVE, CARLA replay, BEV tensors, Parquet), `avlab/failure_dataset.py` (index, rates,
+exports, figure, atlas GIF), `tests/test_failurelog.py` (4 tests), [FAILURE_LOGS.md](FAILURE_LOGS.md). `xnet/` is untouched.
+
+**How it works.** The same settings run in every city: 16 copies × 600 s, calibrated humans, 25 % rule-based AVs, dry (friction
+1.0) and wet (0.5). Each new wreck is grouped into an event (25 m chain). The event is typed with the simulator's own rules,
+including the network's conflict type for junction hits. Its window [−8 s, +3 s] is interpolated to 10 Hz, with tracks within 60 m
+and the map within 120 m. Each format crops the window to its own convention.
+
+**Result.** 889 scenarios (260 with an AV) from 21,543 vehicle-hours over 11 city areas. The types match the simulator's counters
+to within 21 (15 are uncut edge crashes). Every scenario passes Waymo's protos (strict parse), the official `av2` loaders,
+MetaDrive's sanity check, CommonRoad's reader and an XML parse. Dry crash rates differ 7-fold between cities (Chicago Loop 5.9, downtown
+Los Angeles 43.1 per 1000 vehicle-hours). Wet roads give 2.74 times the dry rate (95 % 2.36-3.19); after a Holm correction it is
+significant in 8 of 11 cities.
+
+**Limits.** City differences come from geometry and inferred control under one US-calibrated behaviour model. GPUDrive,
+OpenSCENARIO and CARLA files were not run in those tools.
+
+**Next.** Run the cut with learned AV policies and the perception-fault models (latency, sensor noise) to get policy-specific
+failure sets; near misses (time-to-collision under 1 s) as a second event class; load the GPUDrive and OpenSCENARIO exports in
+their simulators.
+
+Figures: `docs/img/failures_atlas.gif`, `docs/img/failures_rates.png`.
+
+---
+
+## 2026-11-27 (second run) - learned sim agents, five new cities, a research map
+
+**What changed.** New `dwm/simagents.py`: a next-token behaviour model for every vehicle in a city, run in closed loop inside
+the simulator and scored with a WOSAC-style realism metric. New: `dwm/simagents_plot.py` (GIF, figure),
+`tests/test_simagents.py` (5 tests). Five more cities from Overture release 2026-11-18.0 in `xnet/cities.py`: San Francisco,
+Phoenix, Austin, Los Angeles, Paris (`tests/test_cities.py`, [CITIES.md](CITIES.md)). A cited research map,
+[WORLD_MODELS_RESEARCH.md](WORLD_MODELS_RESEARCH.md). `xnet/` simulation code is untouched.
+
+**Why.** Learned traffic simulation now models every agent with next-token prediction ([MotionLM](https://arxiv.org/abs/2309.16534),
+[SMART](https://arxiv.org/abs/2405.15677)) and scores it in closed loop ([WOSAC](https://arxiv.org/abs/2305.12032)). av_world has
+a calibrated simulator, so it can measure a learned model's realism against a known truth.
+
+**How it works.** With $o$ the 28 observation features of a vehicle and $a$ the acceleration it applied:
+
+```
+data    : 8 Oakland copies x 600 s, humans only (seed 11), every 5th step: (o, token(a)), 32 bins on [-8, 3] m/s^2
+model   : MLP 28-256-256-32, cross-entropy, 6000 AdamW steps
+rollout : every vehicle policy-driven (p_av = 1, envelope off); sample a token (or arg-max) each 0.2 s step
+realism : L_f = exp(mean_x log q_f(x)) over held-out real samples x (seed 12), q_f the rollout histogram;
+          meta = mean of L_f over speed, acceleration, jerk, gap, headway
+```
+
+**Experiment** (pre-registered in `results/daily/2026-11-27/predictions_simagents.md`). Cells on seed 13, 8 copies x 600 s
+each. H1: meta(sampled) > meta(IDM rule), difference of per-copy means, bootstrap 95 % interval, permutation p < 0.05.
+Secondary (Holm, $m = 2$): S1 sampled > arg-max; S2 rerun of the real drivers > sampled.
+
+**Result** (`results/simagents/realism.json`).
+
+| who drives every vehicle | meta | crashes (per 1000 veh-h) | speed (km/h) |
+|---|---|---|---|
+| real drivers, rerun | 0.117 | 2 (3.2) | 15.49 |
+| IDM rule | 0.113 | 1 (1.5) | 13.07 |
+| learned, sampled | 0.104 | 3875 (5712) | 7.25 |
+| learned, arg-max | 0.068 | 883 (1375) | 4.67 |
+| learned + DAgger (added after the run) | 0.097 | 11 (17.2) | 15.22 |
+
+| test | difference (95 %) | p |
+|---|---|---|
+| **H1: sampled - IDM** | **-0.0082 (-0.0086 to -0.0079)** | **0.0003** |
+| S1: sampled - arg-max | +0.0365 (+0.0350 to +0.0381) | Holm 0.0006 |
+| S2: rerun - sampled | +0.0127 (+0.0124 to +0.0131) | Holm 0.0006 |
+
+**Not successful**: H1 went the wrong way. The model predicts held-out steps well (93 % top-1, 0.21 vs 2.17 nats for the
+marginal), but in closed loop its errors compound into chain crashes in queues. One DAgger round (states the sampled model
+visits, labelled with the rule's action) cut crashes from 3875 to 11 and restored speed, but lowered the meta-metric through
+jerk. So the kinematic meta-metric does not see the failure that matters; it needs a collision term.
+
+**Limits.** Policy-driven rows that spawn mid-run get the AV's driver parameters. One random stream per cell. The DAgger cell
+was not pre-registered.
+
+**Next.** Add collision and time-to-collision terms to the meta-metric and rescore the saved cells; CAT-K-style closed-loop
+fine-tuning; predict 5-step token patches (BehaviorGPT) to cut the jerk.
+
+Figures: `docs/img/simagents_rollout.gif`, `docs/img/simagents.png`, `docs/img/city_{san_francisco,phoenix,austin,los_angeles,paris}.png`.
+
+---
+
 ## 2026-11-26 - where long perception-delay crashes come from
 
 **What changed.** New `avlab/latencyattr.py`: it runs the `avlab.latency` AV and, at every 0.2 s step, compares the delayed view
@@ -1326,6 +1573,65 @@ step in the previous 2 s; a delay-aware guard: when the shown gap jumps down in 
 D steps ago and brake on the predicted gap.
 
 Figures: `docs/img/latencyattr_cutin.gif`, `docs/img/latencyattr.png`. Results: `results/latencyattr/attr.json`, `cv2.0.json`, `cv1.4.json`.
+
+---
+
+## 2026-11-25 - the crash log names the other car in a rear-end
+
+**What changed.** `avlab.crashlog` rows now carry the other party of each crash: `partner` (the slot of the leader for a
+rear-end striker, of the striker for the struck car, -2 for a pedestrian strike, -1 otherwise), and that vehicle's AV flag
+`p_av`, kind `p_kind`, speed before contact `p_v` and `p_wreck` (it was already a wreck). Two helpers: `pair_rest` pairs the
+remaining rows (junction, lane change) post hoc with the nearest crash row of the same copy and step, and `rear_pairs` returns
+striker / struck pairs. New: `avlab/rearpartner.py` (experiment), `avlab/rearpartner_plot.py` (figure, GIF), two tests in
+`tests/test_crashlog.py`. `xnet/` is untouched; the log still reads `xnet.sim.step(diag=True)` only.
+
+**Why.** Foundations backlog 1 left the other party open, so no one could ask *who hit whom*. In California's AV collision
+reports, AVs are most often the car struck from behind ([Favaro et al. 2017, PLOS ONE](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0184952);
+[US DOT HASS COE 2024](https://www.transportation.gov/sites/dot.gov/files/2024-10/HASS_COE_Understanding_Safety_Challenges_of_Vehicles_Equipped_with_ADS_Aug2024_rev.pdf)), so that is the first question.
+
+**How it works.** At step $t$, with diag masks `rear` (a striker), `lead` (its leader) and `ped_hit`:
+
+```
+struck_by[lead[i]] = i      for every striker i
+partner[i] = lead[i] if rear[i] else struck_by[i]       (-1 if none)
+partner[i] = -2 if ped_hit[i]
+p_av, p_kind, p_v = av, kind, v of partner (state before the step); p_wreck = partner.wreck_t > 0
+```
+
+**Experiment** (pre-registered in `results/daily/2026-11-25/predictions.md`). Oakland, 96 copies (3 x 32, stream 51), half AVs
+(IDM policy, envelope off), friction 0.4, 120 s warm-up then 600 s. H1: among rear-end pairs with exactly one AV (struck car
+not already a wreck), the share $q$ with the AV struck is above 0.5; exact two-sided binomial test, bar $p < 0.05$. Expected
+$q \approx 0.8$; power 0.97 at $n = 30$ for $q = 0.8$. Secondary (Holm, $m = 2$): S1 the AV share among cars hit by a human
+against the AV share of live vehicles; S2 the human striker's closing speed, AV vs human in front (Mann-Whitney).
+
+**Result** (`results/rearpartner/run.json`). 682 crash rows; all 259 rear-end strikers named a partner; 9 hit a car that was
+already a wreck, leaving 250 pairs.
+
+| striker -> struck | pairs |
+|---|---|
+| human -> human | 199 |
+| human -> AV | 17 |
+| AV -> human | 17 |
+| AV -> AV | 17 |
+
+| test | estimate (95 %) | p |
+|---|---|---|
+| **H1: AV struck, share of mixed pairs** | **0.50 (0.32-0.68), 17 / 34** | **1.0** |
+| S1: AV share among cars a human hit | 0.079 (0.047-0.123), 17 / 216, vs 0.43 of live vehicles | Holm 3e-30 |
+| S2: closing speed, human striker (median) | 13.6 km/h with an AV in front vs 7.5 km/h with a human | Holm 1.4e-6 |
+
+**Not successful**: H1 missed its bar. In a mixed pair the AV is the striker as often as the struck car, unlike the field
+reports (most AV rear-ends there are humans striking the AV). AVs in front are hit far less than their share of the traffic (S1), but when a human does hit an AV the closing speed is
+higher (S2). S1's reference share is a crude snapshot of live vehicles at the end of each batch, not the exposure of being a
+leader, so it is indicative only.
+
+**Limits.** No GIF today: `python -m avlab.rearpartner_plot gif` hunted 12 seeds (8 copies x 300 s each) for a human-on-AV
+rear-end and found none, which fits their rarity (17 in 96 copy-runs). Friction 0.4 everywhere, one city, the IDM AV policy without the envelope. Junction and lane-change partners come
+from distance, not from the step. The field share of AVs struck from behind (about 64-73 % in the studies above) includes many AVs stopped at junctions, where this simulator's queues may
+differ.
+
+**Next.** (1) Repeat at friction 1.0 with the envelope on (needs ~10x the copies, or `avlab.rare`). (2) Where do the 17 AV-strikes-
+human pairs happen, and do they need the latency/sensor models to appear? (3) Export the partner in `crashlog.quick()`.
 
 ---
 
@@ -2717,6 +3023,49 @@ Caveat: 11 crashes at limit x1.0 with violators here against 14 in the 2026-11-0
 
 ---
 
+## 2026-11-07 - Which crashes make the friction cliff, and do pedestrian violators carry the speed-limit effect? (alternative run of the same day, from an unmerged branch)
+
+**Ideas kept** (from 13 candidates; [search](../results/daily/2026-11-07/search.json)): (1) the friction sweep again on a finer grid, crash counts split by type (next step 7);
+(2) speed limit x1.0 and x1.3 with pedestrian violators on or off (next step 6). Prior art: collision risk is commonly framed as the braking a follower
+*needs* against the braking the road *allows* (DRAC against maximum available deceleration, [arXiv 1810.04776](https://arxiv.org/pdf/1810.04776)); jaywalking raises conflict risk and one Seoul
+study put 40 % of pedestrian fatalities on jaywalkers ([SWOV](https://swov.nl/nl/publicatie/pedestrian-crashes-during-jaywalking-can-we-afford-overlook); search snippets only, full texts not read).
+
+### Pseudocode (what `avlab/crashmix.py` does)
+
+```
+A. for mu in 1.0 0.8 0.7 0.6 0.55 0.5 0.45 0.4 0.3: 12 copies of Oakland, calibrated humans, friction=mu, warm 120 s, count 600 s (one compiled run)
+     per cell: crashes by type, vehicle-hours, rear-end closing speed (imp_rear_closing / imp_rear_n)
+     single power law vs power law with one hinge (hinge tried at each interior grid value), Poisson deviance + 2 x parameters
+B. for limit scale in 1.0 1.3 (net link_v *= scale): 24 copies with p_ped_violate 0.03 and 24 with 0; same protocol
+     rate ratio x1.3 / x1.0 per violator setting (exact conditional interval), elasticity = ln(ratio) / ln 1.3
+```
+
+### Predictions ([written before the runs](../results/daily/2026-11-07/predictions.md)) and results
+
+| prediction | result |
+|---|---|
+| A1 rear-ends carry > 50 % of the extra crashes from friction 0.6 to 0.45 | **failed**: 12 % (2.2 of 17.5 extra crashes per 1000 vehicle-h); cyclist crashes 11.9, merge 8.7, pedestrian -4.1 |
+| A2 a hinge beats one power law, break at 0.5-0.6 | **failed**: best hinge at 0.8, delta AIC 2.6 (search not paid for), so no evidence for a break on this grid |
+| A3 rear-end closing speed rises as friction falls | **failed**: Spearman 0.19 (p 0.65); closing speeds 2.9-6.9 m/s with no trend, from 0-26 rear-ends per cell |
+| B1 no violators: pedestrian crashes at x1.3 fall by > 70 % | **point estimate held, not established**: ratio 0.23 (95 % 0.08-0.53), 7 against 31 crashes; the interval includes a 47 % fall |
+| B2 limit elasticity falls below 3 without violators | **failed**: 5.2 (1.7-9.4) without violators against 5.7 (3.2-8.6) with them; crashes 6 -> 23 and 11 -> 48 |
+
+![crash types](img/crashmix.png)
+
+![crash types GIF](img/crashmix.gif)
+
+Per-1000-vehicle-hour totals along the friction grid: 6.4, 4.3, 9.7, 15.9, 17.9, 34.4, 33.4, 53.8, 184 (1.0 down to 0.3). The cliff here sits between 0.55 and 0.5 (17.9 to 34.4), not between 0.6 and 0.45 as yesterday's coarser grid suggested; with 4 to 17 crashes per cell
+at 0.6 and above, the location is not pinned down. The one sharp feature is the cyclist type: 0 crashes in each of the six cells from 1.0 to 0.55, then 12 at 0.5, 11 at 0.45, 15 at 0.4, 28 at 0.3. That was seen after the fact, so it is a hypothesis
+(a car closing on a slow cyclist needs braking the road no longer gives; `bicycle` bundles rear-end, junction and side-swipe events with cyclists), not a finding. Rear-end closing speed is an indirect proxy for "braking needed";
+the simulator does not record needed deceleration at a crash. Violators matter for pedestrian crashes (31 -> 7 at x1.3) but the speed-limit effect on all crashes survives without them, so the speed power law is not mainly a violator story.
+Caveat: 11 crashes at limit x1.0 with violators here against 14 in the 2026-11-04 run (32 copies), consistent with Poisson noise. `results/crashmix/crashmix.json`.
+
+**Tests**: `tests/test_daily_1107.py` (hinge fit finds a planted break and does not favour one for a pure power law, rate-ratio interval, type counts).
+
+**What to try next**: (a) test the cyclist hypothesis: friction grid with `p_bike=0` (does the 0.5 jump vanish?), 9 cells x 12 copies, ~8 min; (b) a 16-copy rerun of friction 0.6, 0.55, 0.5 only to place the cliff; (c) add a needed-deceleration recorder as a read-only counter ratio outside `xnet/` (replay with `avlab.blackbox`).
+
+---
+
 ## 2026-11-06 - Where is the friction cliff, and a cheaper AVBench
 
 **Ideas kept** (from 14 candidates; [search](../results/daily/2026-11-06/search.json)): (1) a friction dose-response in a human-only and a half-AV
@@ -2787,6 +3136,59 @@ Single scenario scores are themselves draws (2026-11-03), which sets a floor. `r
 ---
 
 ## 2026-11-05 - Does a city with AVs pay less for a higher speed limit? (No measurable difference)
+
+**Ideas kept** (from 12 candidates; [search](../results/daily/2026-11-05/search.json)): (1) repeat the speed-limit sweep with about half of the cars AVs and compare the
+crash-rate elasticity, overall and by crash type (next step 5 of yesterday, merged with step 6's by-type question); (2) a zoomed black-box GIF of a
+pedestrian crash at x1.3 limits. Prior art: the power model (Nilsson; Elvik) is for human traffic, and a 2025 review of speed and crash
+models says mixed-traffic effects on it are neglected ([ITF, speed changes and crash risk](https://www.itf-oecd.org/sites/default/files/docs/speed-changes-crash-risk.pdf)); a standard web search found nothing on AV share and the exponent, so as far as I can tell this has not been measured.
+
+### Pseudocode (what the code does)
+
+```
+avlab/speedlimit.py --p-av 0.5   (the saved 0 % run is unchanged)
+    for scale in 0.7 0.85 1.0 1.15 1.3:   net["link_v"] *= scale;  32 copies, calibrated humans with Behaviour.p_av = 0.5 (rule-based AV under its envelope),
+                                          warm 120 s, count 600 s; record crashes, vehicle-hours, by crash type
+avlab/speedshare.py
+    b, se   = quasi-Poisson regression of crashes on log(scale), offset log vehicle-hours, per copy, for each world
+    per type: the same on the 5 scale totals, SE x sqrt(dispersion of the all-types fit)   (per-copy type counts are not stored)
+    z = (b_0 - b_50) / sqrt(se_0^2 + se_50^2); two-sided p; Holm correction over the 5 comparisons (all types + 4 types with crashes at >= 3 scales)
+    --gif: hunt (blackbox.hunt, new `types` filter) for a pedestrian crash with all limits x1.3, replay it, zoomed GIF
+```
+
+### Prediction, written before the full run
+
+P1: with half the cars AVs, the elasticity is lower than 4.5 by at least 1 (the difference significant at 95 %), because AV share halves crashes in the AV-share sweep and AVs keep a longer headway. (Quick probe at x0.7 showed no visible AV effect, 5 against 4 crashes, but that is a few crashes.)
+
+### Result
+
+| limit | crashes, 0 % AVs | crashes, ~45 % AVs | rate per 1000 vehicle-h, 0 % | rate, ~45 % |
+|---|---|---|---|---|
+| x0.70 | 4 | 5 | 1.5 | 1.9 |
+| x0.85 | 10 | 6 | 3.9 | 2.4 |
+| x1.00 | 14 | 11 | 5.6 | 4.4 |
+| x1.15 | 31 | 26 | 12.6 | 10.7 |
+| x1.30 | 57 | 59 | 23.5 | 24.6 |
+
+(AV share measured on a probe run: 41-47 % of the alive vehicles are AVs through the 12 minutes; buses, vans and cyclists are never AVs.)
+
+![speed limit x AV share](img/speedshare.png)
+
+**P1 failed.** Elasticity 4.5 (SE 0.6) with no AVs and **5.1 (SE 0.7)** with about half: the difference is -0.6 (p = 0.53), so the data cannot tell the two
+apart and the point estimate goes the wrong way. The interval of the difference is roughly +-1.8, so an effect of 1 or less is not excluded.
+By crash type (totals-based SEs, Holm over 5 comparisons, all adjusted p = 1.0): pedestrian 7.2 (SE 1.1) against 8.1 (SE 1.3); rear-end 3.9 against 1.9 (the one hint of an AV effect: p = 0.26 unadjusted); left-turn and merge are too sparse.
+Pedestrian crashes at x1.3 are 38 against 41: the AVs do not remove the crashes that carry the speed effect. At the standard limit the AVs have fewer crashes (14 to 11), which is within the noise of yesterday's AV-share sweep. `results/speedlimit/speedshare.json`, `results/speedlimit/speedlimit_av50.json`.
+
+![pedestrian crash at x1.3](img/speedshare.gif)
+
+The GIF is one pedestrian crash with every limit x1.3 (102 s in; a car at 57 km/h three seconds before, 37 km/h at impact after braking at -9 m/s^2, hitting a pedestrian who started crossing without WALK). One example, not a sample.
+
+**Tests**: `tests/test_daily_1105.py` (Holm, the elasticity fit recovers a known power, the comparison detects a real difference and not an absent one). Health check at the start: `tests/test_ideas.py tests/test_easy.py tests/test_examples.py` 27 passed, 1 skipped.
+
+*Ported on 2026-11-15 from branch `claude/exciting-bohr-eetr4g`, which was never merged into `main`; its files are now on `main` unchanged.*
+
+---
+
+## 2026-11-05 - Does a city with AVs pay less for a higher speed limit? (No measurable difference) (alternative run of the same day, from an unmerged branch)
 
 **Ideas kept** (from 12 candidates; [search](../results/daily/2026-11-05/search.json)): (1) repeat the speed-limit sweep with about half of the cars AVs and compare the
 crash-rate elasticity, overall and by crash type (next step 5 of yesterday, merged with step 6's by-type question); (2) a zoomed black-box GIF of a
@@ -2975,3 +3377,139 @@ reported above. Limits: 16 twin pairs and one AVBench run per cell (a single sce
 location rule (the fastest car), and "displaced" uses a 1 m threshold, so sub-metre differences are not counted.
 
 Commands: `python -m avlab.twins` (~3 min), `python -m avlab.twins --bench` (~10 min), `python -m avlab.twins --plot`; test: `tests/test_twins.py`.
+
+## 2026-11-02: the butterfly effect, and how long you must watch a car
+
+Health check at the start: `tests/test_ideas.py`, `test_easy.py`, `test_examples.py` passed (27 passed, 1 skipped).
+
+### 1. How big a nudge changes the day? (`python -m avlab.butterfly`, ~6 min)
+
+Why: [FIXES.md #14](FIXES.md#14-the-leaderboard-does-not-reproduce-across-hardware) found that AVBench scores re-roll on other hardware. If the simulator
+were chaotic, a floating-point difference would be enough.
+
+```
+for 10 worlds (own key each): warm up 90 s
+    make twins of the state: one car moved by eps, or every live car moved by eps * N(0,1) metres; eps in {0 (control), 1 mm ... 1 m}
+run all twins 8 min with the same random numbers (same key)
+every 2 s: diverged = share of slots, alive in either run, whose alive flag / track / position (> 1 m) differ;  spread = mean |ds|
+end: |speed(twin) - speed(original)| / |speed(world a) - speed(world b)|  ("memory ratio": 0 = same day, 1 = unrelated day)
+```
+
+Prediction 1 (the simulator is chaotic: a 1 mm nudge to one car reaches >10 % divergence in 5 min) was **falsified** by the quick run:
+the nudge never grew. Prediction 2 was written after that, before the full run (see `prediction_butterfly.md`): there is a threshold,
+at or below 1 cm nothing happens (memory ratio < 0.05), at ~1 m the day changes (ratio > 0.5, crash count changed in at least half the worlds).
+
+| nudge (8 min, 10 worlds) | mean distance at the end | worlds with 10 % of vehicles diverged | memory ratio [95 %] | crash count changed |
+|---|---|---|---|---|
+| 1 car, 1 mm | 0 | 0 / 10 | 0.000 | 0 / 10 |
+| every car, 1 mm | 1.7e-9 m | 0 / 10 | 0.000 | 0 / 10 |
+| every car, 1 cm | 0.12 m | 1 / 10 | 0.003 [0.00, 0.01] | 0 / 10 |
+| every car, 10 cm | 8.5 m | 9 / 10 (median 157 s) | 0.15 [0.06, 0.33] | 3 / 10 |
+| every car, 1 m | 25 m | 10 / 10 (median 2 s) | 0.74 [0.47, 1.40] | 5 / 10 |
+
+Prediction 2 holds (0.003 < 0.05; 0.74 > 0.5; 5 of 10 is "at least half"). The result in two sentences: **the simulator damps
+nudges of a millimetre (they vanish, to float precision) and is sensitive from about 10 cm, so the 1e-5 relative differences between a CPU and a GPU
+would not by themselves change a day; the drift of FIXES #14 must come from somewhere else** (different random streams between library
+versions, or rare discrete events decided by a threshold), which this test cannot tell apart. Limits: 10 worlds, mean 0.5 crashes per
+world in 8 minutes, so the crash column has little power; one network (Oakland); only positions were nudged.
+
+![butterfly](img/butterfly.png) ![butterfly gif](img/butterfly.gif)
+
+Prior art: the literature on car-following stability finds that small perturbations dissipate in stable regimes (e.g. [arXiv 2106.15863](https://arxiv.org/pdf/2106.15863));
+I found no paper measuring sensitivity to initial conditions in a full-city microsimulator.
+
+### 2. How long must you watch a car to know it is an AV? (`python -m avlab.watchtime`, ~15 min)
+
+```
+record 4 copies x 8 min of the city (30 % AVs); keep car trips >= 60 s  (~2,800 trips per driver)
+for window w in {3, 5, 10, 20, 40, 60} s: cut every trip into non-overlapping windows; 8 kinematic features per window (as avlab.turing)
+logistic regression, 4-fold cross-validation by copy -> AUC; 95 % interval by resampling whole trips
+```
+
+Prediction (`prediction_watchtime.md`): PPO < 0.70 at 3 s and > 0.85 at 60 s, rising at every step; rule-based AV < 0.65 everywhere;
+IDM above PPO at 3 s. **Three of four held; the 60 s value did not** (0.80, not 0.85; the whole-trip AUC of 0.88 uses longer trips).
+
+| window | rule-based AV | bundled PPO | IDM (T = 1.5 s) |
+|---|---|---|---|
+| 3 s | 0.522 [0.514, 0.530] | 0.632 [0.628, 0.636] | 0.640 [0.633, 0.647] |
+| 10 s | 0.527 [0.518, 0.536] | 0.648 [0.642, 0.653] | 0.675 [0.668, 0.683] |
+| 60 s | 0.563 [0.549, 0.578] | 0.796 [0.786, 0.807] | 0.756 [0.741, 0.769] |
+
+Result in two sentences: a few seconds of driving already give a weak signal for PPO and IDM (AUC 0.63-0.64), and recognisability keeps rising up to a
+minute; the rule-based AV is never better than 0.56, so it is practically invisible by these eight features. The intervals resample trips but
+the windows of a trip share a world, so they are somewhat too narrow.
+
+![watchtime](img/watchtime.png)
+
+Prior art: Maresca et al., [Are you a robot? Detecting autonomous vehicles from behavior analysis (ICRA 2024)](https://arxiv.org/abs/2403.09571), report that
+performance depends on history length, with real driving data.
+
+### 3. Added on request: exposure bias in a world model (`python -m wmplan.exposure`, ~12 min after `python -m wmplan.data`)
+
+Inspired by the Waymo "World Modeling, Simulation" role (autoregressive exposure-bias mitigation such as Self-Forcing, stable long-horizon,
+action-conditioned rollouts). The smallest honest version in this repo: a one-AV scene model on the 28-feature observation and the 2-d action
+from `wmplan/data.py` (320 k training windows, 42 k windows from a held-out city copy), compared on open-loop 15-step (3 s) rollouts.
+
+```
+model (same in all variants): x_{t+1} = x_t + g(x_t, u_t), g a 2-hidden-layer MLP (192), standardised features
+TF        loss on one step from the true x_t at each of the 15 steps
+TF+noise  the same with N(0, 0.15^2) noise added to the input x_t
+SF-stop   unroll 15 steps on the model's own output, loss at every step, gradient stopped between steps
+SF        the same unroll, gradient through all 15 steps (backprop through time)
+1000 Adam steps (batch 512) x 3 seeds per variant; evaluate open-loop from the true x_0 with the logged actions, RMSE per step
+```
+
+Prediction (`results/daily/2026-11-02/prediction_exposure.md`, written after a 300-step quick run): TF has the lowest one-step error; SF's
+step-15 error is at least 10 % lower than TF's with non-overlapping seed ranges; TF+noise does not close the gap; SF-stop lands between or equal. **All held.**
+
+| variant | step 1 (0.2 s) | step 5 (1 s) | step 15 (3 s), mean [min, max over 3 seeds] |
+|---|---|---|---|
+| hold the scene (no model) | 0.327 | | 0.867 |
+| TF | **0.212** | 0.465 | 0.824 [0.784, 0.868] |
+| TF+noise | 0.231 | 0.471 | 0.792 [0.787, 0.798] |
+| SF-stop | 0.239 | 0.436 | 0.638 [0.632, 0.642] |
+| SF | 0.247 | **0.429** | **0.626** [0.624, 0.627] |
+
+Result in two sentences: the teacher-forced model wins one step (0.212 vs 0.247) but barely beats holding the scene after 3 s (0.824 vs 0.867), while
+training on its own rollouts cuts the 3 s error by 24 % (0.626 vs 0.824) at a 17 % cost in one-step error; the gradient through time adds only a
+little over stopping it (0.626 vs 0.638, ranges do not overlap). Limits: a feed-forward model on 28 hand-made features, three seeds, one held-out city copy, standardised RMSE
+rather than a task metric (planning or crash prediction was not re-tested), and the TF seed spread is wide at step 15 (0.78 to 0.87).
+
+![exposure](img/exposure.png)
+
+#### Ablation: how long must the self-rollout be? (`python -m wmplan.exposure --ablate`, ~4 min)
+
+Same data, 1000 steps, 3 seeds, same held-out evaluation; self-forcing trained on the first K steps of each window (K = 1 is teacher forcing, K = 15 is the full SF above).
+Prediction (`prediction_ablation.md`, before running): the 3 s error falls monotonically with K, at least 70 % of the TF-to-SF gain is reached at K = 5, and one-step error rises with K.
+**Two of the three parts failed.**
+
+| K (trained unroll) | step 1 (0.2 s) | step 5 (1 s) | step 15 (3 s), mean [min, max] |
+|---|---|---|---|
+| 1 (teacher forcing) | **0.212** | 0.465 | 0.824 [0.784, 0.868] |
+| 3 | 0.227 | 0.419 | **2.585** [1.097, 4.170] |
+| 5 | 0.230 | **0.395** | 0.756 [0.752, 0.761] |
+| 8 | 0.235 | 0.401 | 0.684 [0.678, 0.690] |
+| 15 | 0.247 | 0.429 | **0.626** [0.624, 0.627] |
+
+One-step error does rise with K (held). The 3 s error is not monotone: K = 3 is the best or near-best model out to the length it trained on, then **diverges** (2.6, 3x worse than teacher forcing, and
+the seeds disagree by a factor of 4), so a self-rollout shorter than the deployment horizon can be worse than none. And K = 5 gets only 34 % of the gain (0.068 of 0.198), not 70 %: the gain keeps growing up
+to the full horizon. Limits: 3 seeds, one K per value, no K above the 15-step window, and K = 3's seeds are too few to say how often it diverges.
+
+![ablation](img/exposure_ablation.png)
+
+Prior art: Self-Forcing for autoregressive video diffusion trains on the model's own rollouts (Huang et al. 2025, [arXiv 2506.08009](https://arxiv.org/abs/2506.08009)); input-noise augmentation and scheduled sampling are the older fixes.
+Files: `wmplan/exposure.py`, a test in `tests/test_daily.py`, `results/wmplan/exposure.json`.
+
+### What changed in the repo
+`avlab/butterfly.py`, `avlab/watchtime.py`, `wmplan/exposure.py`, `tests/test_daily.py` (4 tests); `results/butterfly/`, `results/watchtime/`, `results/daily/2026-11-02/`;
+`docs/img/butterfly.{png,gif}`, `docs/img/watchtime.png`. Nothing in `xnet/` changed.
+
+### What to try next (running list)
+1. Find what does re-roll a score across platforms: run the butterfly twins with the *speed* and the gap-acceptance random draws nudged, and with a
+   different JAX version's random stream; the nudge test says positions alone are not it.
+2. Butterfly with more worlds (50+) on a crash-dense scenario, so the crash column has power; locate the 1 cm - 10 cm threshold precisely.
+3. Watch time with richer features (stop-and-go counts, headway to the leader) and a sequence model; does the rule-based AV stay invisible?
+4. Trip-level discriminator for the human-like reward ([FIXES.md #9](FIXES.md#9-driving-like-people-the-av-turing-test-attempted-twice)).
+5. Seeds per AVBench scenario with intervals (a GPU job).
+6. Make the short-unroll divergence (K = 3) a test: 10+ seeds, and does a curriculum on K (3 -> 15) or a stability penalty fix it?
+7. Does the self-forced scene model plan better? Swap it into the v2 planner and re-run the crash-aversion test; try a sequence model and a longer horizon, where the TF model should fall behind "hold the scene".

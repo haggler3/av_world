@@ -1,0 +1,97 @@
+{
+ "info": {
+  "platform": "cpu",
+  "device_kind": "cpu",
+  "n_devices": 1,
+  "jax": "0.12.1",
+  "cpu_count": 4,
+  "machine": "x86_64",
+  "area": "oakland",
+  "steps": 150,
+  "p_av": 0.25,
+  "policy": "rule",
+  "shard": false
+ },
+ "rows": [
+  {
+   "copies": 1,
+   "s_per_rollout": 0.1662,
+   "compile_plus_first_s": 5.29,
+   "area_steps_per_s": 902.7385820670655,
+   "sim_s_per_s": 180.5477164134131,
+   "vehicles_per_copy": 471.0,
+   "vehicle_steps_per_s": 425189.8721535879,
+   "ms_per_step": 1.1077404022216797
+  },
+  {
+   "copies": 2,
+   "s_per_rollout": 0.2383,
+   "compile_plus_first_s": 5.79,
+   "area_steps_per_s": 1258.7909400031813,
+   "sim_s_per_s": 251.75818800063627,
+   "vehicles_per_copy": 464.6666666666667,
+   "vehicle_steps_per_s": 584918.1901214783,
+   "ms_per_step": 1.5888261795043945
+  },
+  {
+   "copies": 4,
+   "s_per_rollout": 0.5429,
+   "compile_plus_first_s": 7.55,
+   "area_steps_per_s": 1105.2038840067983,
+   "sim_s_per_s": 221.04077680135967,
+   "vehicles_per_copy": 455.1666666666667,
+   "vehicle_steps_per_s": 503051.9678704277,
+   "ms_per_step": 3.619241714477539
+  },
+  {
+   "copies": 8,
+   "s_per_rollout": 0.9394,
+   "compile_plus_first_s": 11.68,
+   "area_steps_per_s": 1277.4737457664287,
+   "sim_s_per_s": 255.49474915328574,
+   "vehicles_per_copy": 448.25,
+   "vehicle_steps_per_s": 572627.6065398017,
+   "ms_per_step": 6.262359619140625
+  },
+  {
+   "copies": 16,
+   "s_per_rollout": 1.6288,
+   "compile_plus_first_s": 19.08,
+   "area_steps_per_s": 1473.4455629018871,
+   "sim_s_per_s": 294.6891125803774,
+   "vehicles_per_copy": 441.875,
+   "vehicle_steps_per_s": 651078.7581072714,
+   "ms_per_step": 10.858901341756185
+  },
+  {
+   "copies": 32,
+   "s_per_rollout": 3.045,
+   "compile_plus_first_s": 38.16,
+   "area_steps_per_s": 1576.3758698675895,
+   "sim_s_per_s": 315.2751739735179,
+   "vehicles_per_copy": 443.15625,
+   "vehicle_steps_per_s": 698580.8190810089,
+   "ms_per_step": 20.299727121988933
+  },
+  {
+   "copies": 64,
+   "s_per_rollout": 6.4108,
+   "compile_plus_first_s": 71.14,
+   "area_steps_per_s": 1497.4793120582744,
+   "sim_s_per_s": 299.4958624116549,
+   "vehicles_per_copy": 447.765625,
+   "vehicle_steps_per_s": 670519.7600883433,
+   "ms_per_step": 42.7384869257609
+  },
+  {
+   "copies": 128,
+   "s_per_rollout": 15.4989,
+   "compile_plus_first_s": 166.74,
+   "area_steps_per_s": 1238.7963203748386,
+   "sim_s_per_s": 247.75926407496775,
+   "vehicles_per_copy": 444.8203125,
+   "vehicle_steps_per_s": 551041.7663529859,
+   "ms_per_step": 103.32610607147217
+  }
+ ]
+}
