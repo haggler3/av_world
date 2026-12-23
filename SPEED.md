@@ -63,3 +63,11 @@ Everything above the CPU line was projected; these were measured on one L4 (24 G
 It is not a throughput figure. Raw numbers: `results/wmplan/v2/gpu_speed.txt`, `results/wmplan/v2/model_eval.json`,
 `results/wmplan/v3/`.
 
+
+## Scaling sweep (measured 2026-12-11, `scripts/scaling_bench.py`)
+
+4-core x86 container, JAX 0.12.1, Oakland, 25 % AVs, 30 s rollouts after a 300 s warm-up, compilation excluded
+(`results/scaling/`). One XLA CPU device saturates at about 32 copies (0.70 M vehicle-steps/s); the same copies sharded over 4 host
+devices reach **1.64 M vehicle-steps/s** (3,612 area-steps/s, 722 simulated s/s) at 4 copies. With the PPO policy driving the AVs,
+one device reaches 0.41 M. Cost per step follows the 1,024 vehicle slots, not the live vehicles: 8 sharded copies cost 2.0-3.0 ms per
+step in six cities with 193-448 live vehicles per copy. These numbers are the basis of Figure 2 of the paper (`paper/`).
