@@ -15,7 +15,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 3. **Visibility (rain, night)**: a per-copy sight distance that limits what drivers and AVs observe. AV half done 2026-11-23
    (`avlab.visibility`, the AV's leader is hidden beyond sight, optional phantom obstacle at the sight edge; no `xnet/` change).
    Human half done 2026-12-08 (`Behaviour.sight`, default off: leader, stop line / signal, crosswalk and parked van hidden
-   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Sight at junction gap acceptance done 2026-12-16 (`Behaviour.sight_gap`); a wait before accepting a gap in fog 2026-12-17 (`Behaviour.gap_wait`). Still open: a driver on a clear link seeing into a bank. Per-street speed limits done 2026-12-12 (`avlab.linkmask.set_limit`). Per-copy limits done 2026-12-13 (`Behaviour.vsl` with `J["link_vsl"]`, a fog-triggered variable limit). Partial compliance done 2026-12-14 (`Behaviour.vsl_comply`). Compliance tied to driver speed done 2026-12-15 (`Behaviour.vsl_comply_fast`). Still open: compliance tied to `aggr`. Night (pedestrians seen late, cars seen by their lights) done 2026-12-21 (`Behaviour.sight_ped`); street lights per crosswalk done 2026-12-22 (`Behaviour.lit_plan`); still open: lit crosswalks.
+   beyond sight). Drivers who slow in fog done 2026-12-09 (`Behaviour.fog_adapt`, default off). Fog per street done 2026-12-10 (`J["link_fog"]`, `avlab.fogbank`); masks by rule (speed class, matched length) 2026-12-11 (`avlab.linkmask`). Sight at junction gap acceptance done 2026-12-16 (`Behaviour.sight_gap`); a wait before accepting a gap in fog 2026-12-17 (`Behaviour.gap_wait`). Still open: a driver on a clear link seeing into a bank. Per-street speed limits done 2026-12-12 (`avlab.linkmask.set_limit`). Per-copy limits done 2026-12-13 (`Behaviour.vsl` with `J["link_vsl"]`, a fog-triggered variable limit). Partial compliance done 2026-12-14 (`Behaviour.vsl_comply`). Compliance tied to driver speed done 2026-12-15 (`Behaviour.vsl_comply_fast`). Still open: compliance tied to `aggr`. Night (pedestrians seen late, cars seen by their lights) done 2026-12-21 (`Behaviour.sight_ped`); street lights per crosswalk done 2026-12-22 (`Behaviour.lit_plan`).
 4. ~~**AV sensor noise**~~ (done 2026-11-20, second run: `avlab.sensornoise`, range / speed error and missed detections on the leader,
    per step, fixed seed; the envelope absorbs it). ~~Correlated misses~~ (done 2026-11-21: `avlab.tracker`, memory in the policy slot through `aux`, Markov misses and a hold tracker). ~~Latency~~ (done 2026-11-22: `avlab.latency`, a ring of delayed leader observations plus constant-velocity prediction). Backlog 4 is closed. Short-range zero-delay fusion added 2026-11-27 (`avlab.reflex`); its faults (bursty misses, range noise) 2026-11-28 (`avlab.reflexfault`).
 5. **A speed benchmark** (timing tool `avlab.speedcheck` added 2026-11-18; still to do: the failing test) in `tests/` that fails when 200 steps of 16 Oakland copies get more than 5 % slower.
@@ -26,10 +26,15 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 
 ## What to try next (running list)
 
+00000000000000000. **Short records and severity** (2026-12-23): with 3 strikes on record an empirical Bayes plan had 0.41x (0.30 to 0.56) the
+   strikes of the raw plan in unseen Boston; a 40 km/h cap on 16 links cut expected deaths to 0.087x (0.055 to 0.127) in Oakland. Next: the
+   cap with partial compliance (`vsl_comply`); lights ranked by expected deaths; an SPF fitted on one city, tested on four; a sight
+   distance per driver; lights that move as strikes arrive (a bandit).
+
 0000000000000000. **Street lights** (2026-12-22): lighting the 60 crosswalks with the most past strikes cut strikes to 0.28x a
-   random plan (0.20 to 0.38); a rule without crash data failed in a new city (1.29, 0.92 to 1.83). Next: the plan from
-   realistic data (1 to 5 strikes city-wide) against an empirical Bayes ranking; a budget curve K = 10 to 200; the rule
-   without its traffic term in a third area; pedestrian fatality risk from impact speed on the crash log.
+   random plan (0.20 to 0.38); a rule without crash data failed in a new city (1.29, 0.92 to 1.83). Next: ~~the plan from
+   realistic data (1 to 5 strikes city-wide) against an empirical Bayes ranking~~ (done 2026-12-23); a budget curve K = 10 to 200; the rule
+   without its traffic term in a third area; ~~pedestrian fatality risk from impact speed on the crash log~~ (done 2026-12-23, `avlab.severity`).
 
 000000000000000. **Night** (2026-12-21): with pedestrians seen only within 30 m, a half-AV city cut its human drivers'
    pedestrian strike rate to 0.79x (0.62 to 0.99, p 0.040), on fewer strikes than planned. Next: replicate on a new seed

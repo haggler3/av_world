@@ -63,10 +63,11 @@ def fig_eb(d, out="docs/img/lightseb.png"):
     b.set_xlabel("strikes on record when the lights are placed", color=MUTED)
     b.set_ylabel("later strikes on lit crosswalks [%]", color=MUTED)
     b.set_title("dark city: what a longer record buys (band: 95 % of random records)", color=FG, fontsize=10, loc="left")
-    h = d["tests"]["H1_eb_vs_raw"]
+    h, r1 = d["tests"]["H1_eb_vs_raw"], d["replication"]["eb_vs_spf"]
     fig.text(0.012, 0.935, f"Boston, {d['k']} lights for {d['legs']} crosswalks, placed after about {s[0]:.0f} strikes", color=FG, fontsize=14, weight="bold")
     fig.text(0.012, 0.865, f"H1, empirical Bayes / past strikes: RR {h['RR']:.2f} (95% {h['lo']:.2f} to {h['hi']:.2f}), p {h['p']:.2g}. "
-             f"{d['rows']['eb']['copies']} records, one plan each; whiskers: 95% Poisson.", color=MUTED, fontsize=9)
+             f"{d['rows']['eb']['copies']} records, one plan each; whiskers: 95% Poisson.\n"
+             f"Empirical Bayes / map and traffic, rerun on a fresh seed: RR {r1['RR']:.2f} ({r1['lo']:.2f} to {r1['hi']:.2f}), p {r1['p']:.2g}.", color=MUTED, fontsize=9, va="center")
     fig.savefig(out, dpi=110, facecolor=BG)
     plt.close(fig)
 
@@ -82,11 +83,12 @@ def fig_severity(out="docs/img/severity.png"):
     rng = np.random.default_rng(0)
     for i, n in enumerate(ARM):
         x = np.asarray(d["rows"][n]["impact_kmh"])
-        y0 = 92 - 11 * i
-        a.scatter(x, y0 + rng.uniform(-3, 3, len(x)), s=9, color=ARM[n][0], alpha=0.75, lw=0)
-        a.text(1, y0 + 5, f"{ARM[n][1]}: {len(x)} strikes", color=ARM[n][0], fontsize=9, va="center")
+        y0 = 109 - 13 * i
+        a.scatter(x, y0 + rng.uniform(-2.2, 2.2, len(x)), s=9, color=ARM[n][0], alpha=0.75, lw=0)
+        a.text(1, y0 + 5.2, f"{ARM[n][1]}: {len(x)} strikes", color=ARM[n][0], fontsize=9, va="center")
     a.set_xlim(0, 80)
-    a.set_ylim(0, 102)
+    a.set_ylim(0, 119)
+    a.set_yticks(range(0, 101, 20))
     a.set_xlabel("impact speed [km/h]  (dots: one strike each)", color=MUTED)
     a.set_ylabel("risk of death [%]", color=MUTED)
     _style(b)

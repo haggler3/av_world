@@ -17,6 +17,7 @@ each plan then runs in one fresh copy. H1: strikes per vehicle-km, EB / raw < 1,
     python -m avlab.lightseb --quick      # small, prints only
     python -m avlab.lightseb              # history + test -> results/lights/eb.json
     python -m avlab.lightseb --curve      # share of later strikes covered by record length, no simulation -> eb.json
+    python -m avlab.lightseb --replicate  # EB against SPF on a fresh seed -> eb.json
 """
 import argparse
 import json
@@ -96,24 +97,46 @@ def plans(y, mu, x, alpha, k):
     return np.stack([LT.top(r, x, k) for r in y] + [LT.top(eb(r, mu, alpha), x, k) for r in y] + [LT.top(mu, x, k)])
 
 
-def test(area="boston", copies=64, seconds=600.0, seeds=(31, 32), share=0.1, warm_s=120.0):
+def arms(rows_of_arm, P, seed, seconds, area, warm_s=120.0):
+    """One compiled run. rows_of_arm: {arm: row of P per copy}. Strikes, strikes at lit crosswalks and vehicle-km per arm."""
     from xnet import sim as X
+    arm = np.repeat(list(rows_of_arm), [len(v) for v in rows_of_arm.values()])
+    row = np.concatenate(list(rows_of_arm.values())).astype(int)
+    net, rows, _, m = LT.simulate(row + 1, seed, seconds, warm_s, P, area=area)
+    ped, out = rows["role"] == 4, {}
+    leg = np.where(ped, LT.leg_of_track(net, rows["trk"]), -1)
+    for a in rows_of_arm:
+        q = ped & (arm[rows["copy"]] == a)
+        d = dict(zip(X.METRICS, m[arm == a].sum(0).tolist()))
+        out[a] = {"copies": int((arm == a).sum()), "strikes": int(d["pedestrian"]), "strikes_at_lit": int(P[row[rows["copy"][q]], leg[q]].sum()),
+                  "veh_km": d["veh_m"] / 1000, "strikes_per_copy": np.bincount(rows["copy"][q], minlength=len(arm))[arm == a].tolist()}
+    return out
+
+
+def replicate(seed=34, times=2):
+    """EB against SPF again on a fresh seed, each saved record's EB plan in `times` copies -> eb.json["replication"]."""
+    from av_world import easy
+    d = json.load(open(OUT))
+    net, y, x, s = easy._build(d["area"])[0], unpack(d), np.asarray(d["history"]["expo"]), d["spf"]
+    P, n = plans(y, predict(s, classes(net), x), x, s["alpha"], d["k"]), len(y)
+    r = arms({"eb": np.tile(n + np.arange(n), times), "spf": np.full(n * times, 2 * n)}, P, seed, d["seconds"], d["area"])
+    test = dict(zip(("RR", "lo", "hi", "p"), poisson_test(r["eb"]["strikes"], r["eb"]["veh_km"], r["spf"]["strikes"], r["spf"]["veh_km"])))
+    a, b = (d["rows"][q] for q in ("eb", "spf"))
+    pooled = poisson_test(a["strikes"] + r["eb"]["strikes"], a["veh_km"] + r["eb"]["veh_km"], b["strikes"] + r["spf"]["strikes"], b["veh_km"] + r["spf"]["veh_km"])
+    differ = (P[n:2 * n] & ~P[2 * n]).sum(1)
+    d["replication"] = {"seed": seed, "rows": r, "eb_vs_spf": test, "pooled_eb_vs_spf": dict(zip(("RR", "lo", "hi", "p"), pooled)),
+                        "lights_that_differ": [int(differ.min()), float(differ.mean()), int(differ.max())]}
+    json.dump(d, open(OUT, "w"), indent=1)
+    return d["replication"]
+
+
+def test(area="boston", copies=64, seconds=600.0, seeds=(31, 32), share=0.1, warm_s=120.0):
     spf = json.load(open(SPF))
     net, y, x = history(area, copies, seconds, seeds[0], warm_s)
     mu, k = predict(spf, classes(net), x), int(round(share * y.shape[1]))
     P = plans(y, mu, x, spf["alpha"], k)
     print("history: strikes per record", y.sum(1).mean(), "zero records", int((y.sum(1) == 0).sum()), "of", copies, flush=True)
-    arm = np.repeat(["raw", "eb", "spf"], copies)
-    plan = np.r_[1:2 * copies + 1, np.full(copies, 2 * copies + 1)]
-    net, rows, _, m = LT.simulate(plan, seeds[1], seconds, warm_s, P, area=area)
-    out, leg = {}, np.zeros(len(rows["copy"]), int) - 1
-    ped = rows["role"] == 4
-    leg[ped] = LT.leg_of_track(net, rows["trk"][ped])
-    for a in ("raw", "eb", "spf"):
-        q = ped & (arm[rows["copy"]] == a)
-        d = dict(zip(X.METRICS, m[arm == a].sum(0).tolist()))
-        out[a] = {"copies": copies, "strikes": int(d["pedestrian"]), "strikes_at_lit": int(P[plan[rows["copy"][q]] - 1, leg[q]].sum()),
-                  "veh_km": d["veh_m"] / 1000, "strikes_per_copy": np.bincount(rows["copy"][q], minlength=3 * copies)[arm == a].tolist()}
+    out = arms({"raw": np.arange(copies), "eb": copies + np.arange(copies), "spf": np.full(copies, 2 * copies)}, P, seeds[1], seconds, area, warm_s)
     return {"area": area, "k": k, "legs": int(y.shape[1]), "seeds": list(seeds), "seconds": seconds, "spf": spf,
             "history": {"strikes": [np.nonzero(r)[0].repeat(r[np.nonzero(r)[0]]).tolist() for r in y], "expo": x.tolist(),
                         "classes": {str(c): [int((classes(net) == c).sum()), int(y[:, classes(net) == c].sum())] for c in range(3)}},
@@ -167,11 +190,13 @@ def finish():
 
 def main():
     ap = argparse.ArgumentParser()
-    for f in ("fit", "quick", "curve"):
+    for f in ("fit", "quick", "curve", "replicate"):
         ap.add_argument("--" + f, action="store_true")
     a = ap.parse_args()
     if a.fit:
         print(fit())
+    elif a.replicate:
+        print(replicate())
     elif a.curve:
         d = finish()
         print(*d["curve"], d["holm"], sep="\n")

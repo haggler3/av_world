@@ -31,3 +31,11 @@ a 30 km/h cap. The 40 km/h cap changes only those 16 links.
 
 H1 and H2 are separate questions on separate data; both p-values are also Holm-corrected as a pair. Holm over S1 to S4.
 Descriptive, no test: city speed in each arm; the share of later strikes covered by each plan against record length.
+
+## Replication of S1 (written after the results of both test runs, before its own run)
+
+S1 came out at 0.65 (0.47 to 0.91), p 0.009. That does not fit the dark history copies: there the EB plans built from one record cover
+64.0 % of the strikes in the other 63 records and the SPF plan covers 64.0 %. Equal cover predicts RR near 1.
+Rerun: seed 34, the same plans, 2 arms x 128 copies (each record's EB plan twice). R1: strikes per vehicle-km, EB / SPF.
+Prediction: the interval contains 1 and the estimate is between 0.85 and 1.15. S1 is called a finding only if this run repeats it
+(two-sided p < 0.05, same direction).
