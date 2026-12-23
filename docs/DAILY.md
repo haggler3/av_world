@@ -27,7 +27,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 ## What to try next (running list)
 
 00000000000000000. **Short records and severity** (2026-12-23): with 3 strikes on record an empirical Bayes plan had 0.41x (0.30 to 0.56) the
-   strikes of the raw plan in unseen Boston; a 40 km/h cap on 16 links cut expected deaths to 0.087x (0.055 to 0.127) in Oakland. Next: the
+   strikes of the raw plan in unseen Boston (0.55 with the EB arm rerun; the map did the work, the 3 strikes added nothing); a 40 km/h cap on 16 links cut expected deaths to 0.087x (0.055 to 0.127) in Oakland. Next: the
    cap with partial compliance (`vsl_comply`); lights ranked by expected deaths; an SPF fitted on one city, tested on four; a sight
    distance per driver; lights that move as strikes arrive (a bandit).
 
@@ -176,6 +176,77 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
 
 ---
+
+## 2026-12-23 - Street lights from a short crash record, and which strikes kill
+What changed: two analysis tools. `avlab.lightseb` places street lights from a handful of past strikes with empirical Bayes and a
+safety performance function (SPF) fitted on other cities. `avlab.severity` turns the impact speed of each pedestrian strike in the
+crash log into a risk of death, and tests rates with whole copies as the unit. `avlab.lights.simulate` now takes any city and an optional
+speed limit per copy. Figures in `avlab.lightseb_plot`, tests in `tests/test_severity.py`. `xnet/` is unchanged.
+Why: yesterday's lighting plan used 237 strikes from 48 copies of the city, and a real city has a few. Empirical Bayes is the standard
+remedy (Hauer, *Observational Before-After Studies in Road Safety*, 1997). Counting strikes also treats 15 km/h and 60 km/h alike. The
+odds of death grow by a factor of 1.11 per km/h of impact speed (meta-analysis of 20 studies,
+[Hussain et al. 2019](https://documentserver.uhasselt.be/handle/1942/28369)).
+How it works:
+
+```
+class g_i:  0 = a signal or stop sign on every way in, 1 = traffic reaches crosswalk i freely, 2 = freely and above 45 km/h
+SPF:        mu_i = exp(c_city + a[g_i]) x_i^b      x_i = vehicle passages x pedestrian rate, mean 1 per city
+            strikes y_i ~ negative binomial, variance mu_i + alpha mu_i^2; fitted on Oakland + Squirrel Hill:
+            a = 0, 3.70, 5.12;  b = 0.63;  alpha = 3.76
+new city:   m_i = mu_i x (sum y / sum mu);  w_i = 1 / (1 + alpha m_i);  EB_i = w_i m_i + (1 - w_i) y_i
+plans:      raw = top 93 by y_i (ties: larger x_i);  SPF = top 93 by mu_i (uses no strikes);  EB = top 93 by EB_i
+severity:   P(v) = 1 / (1 + exp(-ln(1.11) (v - 57))), v in km/h;   expected deaths D = sum of P(v) over strikes
+test of D per km: permute copies between the arms (p), bootstrap copies (interval)
+```
+
+Experiments (written before the runs, `results/daily/2026-12-23/predictions.md`). Night, human drivers only, `sight_ped` 30 m, 600 s
+after a 120 s warm-up.
+H1 (Boston, never used by any rule; 926 crosswalks, 93 lights): 64 dark copies (seed 31) each give one record. Its plans are then
+tested in fresh copies (seed 32, 64 per arm). EB / raw strikes per vehicle-km, $\mathrm{RR} < 1$, exact conditional Poisson test,
+two-sided $p < 0.05$. Expected 0.70, which needs 123 strikes per arm for power 0.8.
+H2 (Oakland, seed 33, 48 copies per arm): expected deaths per vehicle-km, 40 km/h cap / posted limits, $\mathrm{RR} < 1$, permutation
+test. The cap changes 16 of 622 links. Expected 0.1, power near 1.
+
+Result (`results/lights/eb.json`, `results/severity/severity.json`):
+
+| Boston plan | strikes | vehicle-km | per 1000 km |
+|---|---|---|---|
+| past strikes (raw) | 154 | 36470 | 4.22 |
+| map and traffic only (SPF) | 98 | 36761 | 2.67 |
+| empirical Bayes | 64 | 36707 | 1.74 |
+
+| Oakland limit | strikes | expected deaths | vehicle-km | mean speed |
+|---|---|---|---|---|
+| posted | 242 | 46.5 | 57435 | 15.2 km/h |
+| 40 km/h cap | 116 | 4.1 | 58824 | 15.5 km/h |
+| 30 km/h cap | 3 | 0.3 | 56531 | 14.2 km/h |
+
+| test | RR (95 %) | p |
+|---|---|---|
+| H1 EB / raw | 0.41 (0.30 to 0.56) | 6.3e-10 |
+| H2 expected deaths, 40 km/h cap / posted | 0.087 (0.055 to 0.127) | 5.0e-5 (the smallest 20000 permutations can give) |
+| S1 EB / SPF | 0.65 (0.47 to 0.91) | 0.0093 (Holm: reject) |
+| S1 rerun on a fresh seed, 128 copies per arm | 0.94 (0.76 to 1.17) | 0.59 |
+| S2 strikes, 40 km/h cap / posted | 0.47 (0.37 to 0.58) | 5.0e-5 (Holm: reject) |
+| S3 deaths ratio / strikes ratio | 0.19 (0.12 to 0.26) | 1.0e-4 (Holm: reject) |
+| S4 expected deaths, 30 / 40 km/h cap | 0.07 (0.00 to 0.17) | 5.0e-5 (Holm: reject) |
+
+H1 and H2 met their bars, also after Holm as a pair. With about 3 strikes on record, the raw plan covers 14 % of later strikes in the
+dark city and the EB plan 64 %. The raw plan catches up at roughly 100 strikes. Pedestrian strikes on the 16 fast links were 85 of 242 (35 %) but
+40.8 of the 46.5 expected deaths (88 %). The cap removed all strikes there, and mean city speed did not fall.
+S1 is not a finding. The dark records say that the EB and SPF plans cover the same share of later strikes, so S1 was rerun on a fresh seed
+with twice the copies (171 against 181 strikes), and the difference did not repeat. The two plans differ by 0.8 of 93 lights on average (at most 3), so
+the first result was a chance draw that passed Holm. With 3 strikes on record the gain comes from the map and traffic, and the strikes add nothing measurable.
+The same draw flatters H1: the EB rate from the rerun is 0.55x the raw rate (0.44 to 0.69, not pre-registered), a better guess at the effect than 0.41.
+Limits: the raw plan is a weak rival, because it fills its unused lights with the busiest crosswalks, which mostly have signals. The SPF
+was fitted on simulated strikes, and all cities share one simulator, so its transfer to Boston is easier than between real cities. The
+40 km/h cap works this well because drivers with 30 m of sight can stop from 40 km/h and not from 56 km/h; real reaction times vary. The 50 %
+point of the risk curve (57 km/h) is from a preliminary 2018 abstract; moving it by 10 km/h either way gives a ratio of 0.13 or 0.06. Only the
+abstracts were read. European cities with 30 km/h limits report 37 % fewer deaths on average
+([Yannis and Michelaraki 2024](https://www.mdpi.com/2071-1050/16/11/4382)), far less than the simulated drop, where every driver obeys.
+GIF: [docs/img/lightseb.gif](img/lightseb.gif). Figures: [docs/img/lightseb.png](img/lightseb.png), [docs/img/severity.png](img/severity.png).
+Next: the 40 km/h cap with partial compliance (`vsl_comply`); light crosswalks by expected deaths; an SPF fitted on one city and tested on
+four; a sight distance drawn per driver, so that the 30 m threshold is not shared.
 
 ## 2026-12-22 - Street lights: which crosswalks should a dark city light?
 What changed: a default-off simulator field, `Behaviour.lit_plan`, read with `J["leg_lit"]`, a bool array [plans, crosswalks].
