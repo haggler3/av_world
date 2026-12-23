@@ -175,6 +175,21 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 
 9. **Mini-benchmark with more drivers**: the 4-scenario subset (rush_hour, squirrel_hill, downtown, cut_in) beats random subsets only because 15 drivers are few; rerun the nested test when the board has seeds (step 2).
 
+## Old branches
+
+Merged on 2026-12-23 with their history. Each is a row under "Features" or "What we found" in the [README](../README.md).
+
+| branch | what it added |
+|---|---|
+| `claude/awesome-goldberg-082dha` | merged most of the branches below; easy-mode calls, risk transport test, paper draft |
+| `vlm-data` | neural nets, auto-tagger, sim-to-real patch, world-model upgrades, common random numbers, camera question-answer data |
+| `claude/pensive-volta-jbip93`, `-jncsfm` | butterfly test, watch time, self-forcing world model; an older daily prompt |
+| `claude/exciting-bohr-w9cgl7` | failure logs in 10 formats, learned sim agents, five cities |
+| `-eetr4g`, `-e6iwkj`, `-cmq43w` | speed limit x AV share, crash types on slick roads, friction-aware AVs (code already here since 2026-11-15) |
+| `-m3emqw` (PR #2), `-gx32td` (PR #3), `daily/2026-12-03` (PR #5) | rear-end partners, reflex track hold, failure probability; all three experiments failed their test |
+| `-9tavb5`, `-9ui9ll` | falsifier restarts (a second version), barrier shield |
+| `daily/2026-12-19` (PR #6), `daily/2026-12-20` | crash partners at junctions: one simulator hook, both experiments |
+
 ---
 
 ## 2026-12-23 - Street lights from a short crash record, and which strikes kill
