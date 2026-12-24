@@ -23,12 +23,18 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 7. **A scenario generator** (failure map and cluster-guided search done 2026-12-04, `avlab.failmap`; restarts done 2026-12-02, 2.4x random; lane-level part done 2026-11-30: `avlab.falsify`, a 7-parameter lane scenario, an avoidability
    reference driver and a cross-entropy search; plain CEM did not beat random sampling per run). Finer-step budget done 2026-12-06 (`avlab.latfine`). Still open: a search that
    does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
+8. ~~**Sequential tests**~~ (done 2026-12-24: `avlab.seqtest`, stops a comparison of two crash rates when the counts have decided). Still open:
+   a stratified version (by street or crash type), a version for paired worlds (`crn`), use in AVBench.
 
 ## What to try next (running list)
 
+000000000000000000. **Stop when decided** (2026-12-24): `avlab.seqtest` decided a contrast after 8 of 10 minutes. Next: AVBench rows compared with it
+   (stop a driver pair when it is decided); a sequential test on paired worlds (`crn`), which should need fewer crashes; a tuned prior
+   (`TAU`) for small effects; a speed test in `tests/` that counts compiled operations.
+
 00000000000000000. **Short records and severity** (2026-12-23): with 3 strikes on record an empirical Bayes plan had 0.41x (0.30 to 0.56) the
-   strikes of the raw plan in unseen Boston (0.55 with the EB arm rerun; the map did the work, the 3 strikes added nothing); a 40 km/h cap on 16 links cut expected deaths to 0.087x (0.055 to 0.127) in Oakland. Next: the
-   cap with partial compliance (`vsl_comply`); lights ranked by expected deaths; an SPF fitted on one city, tested on four; a sight
+   strikes of the raw plan in unseen Boston (0.55 with the EB arm rerun; the map did the work, the 3 strikes added nothing); a 40 km/h cap on 16 links cut expected deaths to 0.087x (0.055 to 0.127) in Oakland. Next: ~~the
+   cap with partial compliance~~ (done 2026-12-24: 0.78x the strikes at half compliance); lights ranked by expected deaths; an SPF fitted on one city, tested on four; a sight
    distance per driver; lights that move as strikes arrive (a bandit).
 
 0000000000000000. **Street lights** (2026-12-22): lighting the 60 crosswalks with the most past strikes cut strikes to 0.28x a
@@ -191,6 +197,57 @@ Merged on 2026-12-23 with their history. Each is a row under "Features" or "What
 | `daily/2026-12-19` (PR #6), `daily/2026-12-20` | crash partners at junctions: one simulator hook, both experiments |
 
 ---
+
+## 2026-12-24 - A test that stops a simulation when it has decided
+What changed: `avlab.seqtest` compares two crash rates and may be checked after every simulated minute. `RateTest` takes any two counts.
+`compare` runs two versions of a city side by side and stops at the first verdict. Figures in `avlab.seqtest_plot`, tests in
+`tests/test_seqtest.py`, a section in `docs/EASY.md`. `xnet/` is unchanged. Three early days that existed only on the web page now have short
+entries at the end of this file.
+Why: until now each test had a fixed length, and one contrast was tested on three streams in turn (2026-11-15 to 17). Stopping at the first
+p < 0.05 inflates false alarms. Sequential tests for counts avoid that ([Lindon and Malek, NeurIPS 2022](https://arxiv.org/abs/2011.03567);
+[Lindon and Kallus, AISTATS 2025](https://proceedings.mlr.press/v258/lindon25a.html); [Turner et al.](https://arxiv.org/abs/2106.02693); read as search summaries).
+How it works:
+
+```
+between two looks arm A has da crashes in ta vehicle-km, arm B has db in tb;  r = rate_A / rate_B
+given n = da + db:   da ~ Binomial(n, p(r)),   p(r) = r ta / (r ta + tb)
+L(r)  = product over looks of p(r)^da (1 - p(r))^db
+e(r0) = sum_j w_j L(r_j) / L(r0),   log r_j on a grid with weights N(0, 0.5^2)
+stop when e(1) >= 20;   interval = all r0 with e(r0) < 20
+```
+
+If the true ratio is $r_0$, $e(r_0)$ is a non-negative martingale that starts at 1. By Ville's inequality it ever reaches $1/\alpha = 20$ with probability at
+most $\alpha = 0.05$, however often you look.
+
+Experiment (written before the run, `results/daily/2026-12-24/predictions.md`): Oakland at night (`sight_ped` 30 m), seed 41, 64 copies per arm, 600 s
+after a 120 s warm-up, 10 looks. Arm A has a 40 km/h limit that each driver obeys with probability 0.5. Arm B has the posted limits.
+H1: strikes per vehicle-km, $\mathrm{RR} = \lambda_A / \lambda_B < 1$, exact conditional Poisson test at 600 s, two-sided $p < 0.05$. Expected 0.73 with
+320 strikes in arm B, power 0.94. S1: the sequential test decides for $\mathrm{RR} < 1$ by look 10 (power 0.76). S2: on random halves of
+arm B the sequential test rejects in at most 5 % of 2000 splits, and stopping at the first p < 0.05 in more than 10 %.
+
+Result (`results/seqtest/seqtest.json`):
+
+| arm | strikes | vehicle-km | per 1000 km |
+|---|---|---|---|
+| 40 km/h limit, half obey | 236 | 77227 | 3.06 |
+| posted limits | 301 | 76835 | 3.92 |
+
+| test | result | met |
+|---|---|---|
+| H1, fixed test at minute 10 | RR 0.78 (0.66 to 0.93), p 0.0044 | yes |
+| S1, sequential test | decided at minute 8, e = 30.1, RR 0.73 (0.54 to 0.99), 78 % of the exposure | yes |
+| S2, equal halves, 10 looks | sequential 0.95 % false alarms, first p < 0.05 15.9 % | yes |
+
+The experiment succeeded. A limit that half the drivers obey still cut pedestrian strikes, by 22 % against 53 % with full compliance (2026-12-23).
+The gain sits on the 16 links above 45 km/h: 63 strikes against 115 there (0.55, 0.39 to 0.75), 173 against 186 on the rest (0.93, 0.75 to 1.14; split chosen afterwards).
+In pure Poisson simulations of two equal cities, stopping at the first p < 0.05 gives 18 % false alarms with 10 looks and 33 % with 100. The sequential test stays at or below 2 %.
+Limits: the run went on after minute 8 to allow the comparison, and the e-value fell back to 9.1 at minute 10. The verdict at minute 8 stands,
+because the 5 % covers stopping at the first crossing, but the evidence was thin. The test also costs power: in 2000 resamples of these copies it
+decided in 62 %, the fixed test in 83 %; its median stop was at 70 % of the run. It assumes Poisson counts. Variance / mean over copies was 0.87 and
+0.67, so strikes were no more clustered than Poisson, and the low 0.67 makes S2 look better than it would in general. Pile-ups may be clustered; check `dispersion` first.
+GIF: [docs/img/seqtest.gif](img/seqtest.gif). Figure: [docs/img/seqtest.png](img/seqtest.png).
+Merge: yes. Tests pass, `xnet/` is unchanged, the numbers match the results file, the code is complete, no conflict with `main`.
+Next: AVBench driver pairs compared with it; a version for paired worlds (`crn`); a prior tuned to small effects.
 
 ## 2026-12-23 - Street lights from a short crash record, and which strikes kill
 What changed: two analysis tools. `avlab.lightseb` places street lights from a handful of past strikes with empirical Bayes and a
@@ -3649,3 +3706,25 @@ Files: `wmplan/exposure.py`, a test in `tests/test_daily.py`, `results/wmplan/ex
 5. Seeds per AVBench scenario with intervals (a GPU job).
 6. Make the short-unroll divergence (K = 3) a test: 10+ seeds, and does a curriculum on K (3 -> 15) or a stability penalty fix it?
 7. Does the self-forced scene model plan better? Swap it into the v2 planner and re-run the crash-aversion test; try a sequence model and a longer horizon, where the TF model should fall behind "hold the scene".
+
+---
+
+## Before 2026-11-02: three days that never reached the repository
+
+The pushes of these days were refused (403), so their code and result files are not here and the numbers cannot be reproduced from this
+repository. They were copied on 2026-12-24 from the "av_world daily" page. Later entries redo most of the friction work.
+
+### 2026-11-01 - Friction dose-response, humans only and half AVs
+Oakland, 8 friction levels, 24 copies x 10 min each. A hinge fits better than a line: knee at 0.65 (humans only) and 0.60 (half AVs), likelihood-ratio
+44.7 and 52.3, p < 1e-10. Crash rate at friction 0.3 against dry: 18.7x (11.4 to 30.7). The prediction that the AV advantage shrinks on slick
+roads was not supported (trend +0.29 +- 0.33 per unit of friction lost, p 0.38). Also a black-box replay of a pedestrian crash on ice.
+
+### 2026-10-31 - Which knobs move crashes, and when do AVs halve them?
+A Sobol design of 512 points over 14 knobs (191 crashes in 15,228 vehicle-hours, quasi-Poisson regression, Holm over 14). Rate ratio over the knob's
+range: pedestrian violations 3.00 (1.84 to 4.89), pedestrian volume 2.15 (1.32 to 3.51), friction 0.33 (0.19 to 0.56, from 0.5 to 1.0). The other 11
+could not be told from no effect. Crashes halve at 78 % AVs in an exponential fit, with an interval from 51 % to never.
+
+### 2026-10-30 - Friction for humans and an all-AV city, and a cheaper AVBench
+7 friction levels, 40 copies x 5 min. Friction 1.0 to 0.3 raised crashes 43x for humans and 41x for AVs; at 0.3 AVs had 0.66x (0.54 to 0.80) the
+human rate, so the prediction that AVs climb more steeply failed. Three AVBench scenarios picked on 14 drivers predicted the fifteenth no better than
+random ones (rho 0.87 against 0.91).
