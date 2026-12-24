@@ -28,7 +28,7 @@ easy.export_perception("data/bus", scenario="bus_dartout")      # cameras + 3-D 
 
 ## New tools in plain words (November 2026)
 
-Three additions, each usable in a few lines. Run Python from the repository root with the same interpreter pip used
+Four additions, each usable in a few lines. Run Python from the repository root with the same interpreter pip used
 (`av-world doctor` says which).
 
 ### Where and when did each crash happen? (`avlab.crashlog`)
@@ -44,6 +44,20 @@ exposure.nlargest(5, "vehicle_hours")  # the busiest streets, to turn crash coun
 `kind` is the most specific role among the crash's vehicles (pedestrian, then lane change, junction, rear-end striker, other). Logging does not change the simulation (a test checks the final state
 is identical), and the crash count matches the simulator's own counters. Bigger runs and the patchy-ice study:
 `python -m avlab.icemap --run`. For full control (any `Behaviour` per copy, your own loop) use `crashlog.Logger`.
+
+### Which of two cities is safer, without running longer than needed? (`avlab.seqtest`)
+
+```python
+from avlab import seqtest
+r = seqtest.compare({"sight_ped": 30, "vsl": 11.1}, {"sight_ped": 30}, outcome="pedestrian", copies=16)  # any Behaviour knobs
+r["looks"][-1]["verdict"]            # lower, higher or undecided; the run stops at the first clear answer
+t = seqtest.RateTest()               # or test your own counts: new events and exposure since the last look
+t.update(da=3, ta=900.0, db=9, tb=880.0)
+t.e, t.interval(), t.verdict()
+```
+
+You may look after every simulated minute and stop when you like: false alarms stay below 5 % when crashes are Poisson. Stopping at the first
+p < 0.05 does not have that property. The price is power, so a small effect needs more data than one planned test at the end.
 
 ### Try a different AV planner: the Timed Elastic Band (`avlab.teb`)
 
