@@ -1,0 +1,252 @@
+{
+ "rows": {
+  "none": {
+   "copies": 48,
+   "strikes": 248,
+   "veh_km": 57638.544,
+   "rear": 18,
+   "crashes": 273,
+   "by_type": {
+    "rear-end": 15,
+    "angle": 0,
+    "left-turn": 7,
+    "sideswipe": 0,
+    "merge": 3,
+    "pedestrian": 248,
+    "bicycle": 0
+   },
+   "strike_kmh": 34.24921875,
+   "speed_kmh": 15.458277219451263,
+   "peds": 123642,
+   "strikes_var_over_mean": 0.8181194067001343,
+   "split": {
+    "without": {
+     "veh_m": 26885761.12890625,
+     "strikes": 130.0,
+     "strike_speed": 1245.2262515425682,
+     "rear_striker": 10.0,
+     "rear_struck": 7.0,
+     "activations": 0.0
+    },
+    "with": {
+     "veh_m": 27960701.705078125,
+     "strikes": 118.0,
+     "strike_speed": 1114.1642408967018,
+     "rear_striker": 7.0,
+     "rear_struck": 5.0,
+     "activations": 0.0
+    },
+    "other": {
+     "veh_m": 2792059.4049072266,
+     "strikes": 0.0,
+     "strike_speed": 0.0,
+     "rear_striker": 1.0,
+     "rear_struck": 6.0,
+     "activations": 0.0
+    }
+   }
+  },
+  "blind": {
+   "copies": 48,
+   "strikes": 223,
+   "veh_km": 57453.608,
+   "rear": 11,
+   "crashes": 241,
+   "by_type": {
+    "rear-end": 10,
+    "angle": 0,
+    "left-turn": 6,
+    "sideswipe": 0,
+    "merge": 1,
+    "pedestrian": 223,
+    "bicycle": 1
+   },
+   "strike_kmh": 34.62378258127803,
+   "speed_kmh": 15.343608162417494,
+   "peds": 123422,
+   "strikes_var_over_mean": 0.8654707670211792,
+   "split": {
+    "without": {
+     "veh_m": 27074750.732421875,
+     "strikes": 109.0,
+     "strike_speed": 1001.1882487535477,
+     "rear_striker": 5.0,
+     "rear_struck": 3.0,
+     "activations": 0.0
+    },
+    "with": {
+     "veh_m": 27593175.1953125,
+     "strikes": 114.0,
+     "strike_speed": 1143.5627923607826,
+     "rear_striker": 6.0,
+     "rear_struck": 6.0,
+     "activations": 433.0
+    },
+    "other": {
+     "veh_m": 2785655.2236328125,
+     "strikes": 0.0,
+     "strike_speed": 0.0,
+     "rear_striker": 0.0,
+     "rear_struck": 2.0,
+     "activations": 0.0
+    }
+   }
+  },
+  "seeing": {
+   "copies": 48,
+   "strikes": 105,
+   "veh_km": 58711.172,
+   "rear": 9,
+   "crashes": 121,
+   "by_type": {
+    "rear-end": 8,
+    "angle": 0,
+    "left-turn": 5,
+    "sideswipe": 0,
+    "merge": 3,
+    "pedestrian": 105,
+    "bicycle": 0
+   },
+   "strike_kmh": 36.47332868303572,
+   "speed_kmh": 15.588811823411163,
+   "peds": 123773,
+   "strikes_var_over_mean": 0.8881458640098572,
+   "split": {
+    "without": {
+     "veh_m": 27444386.056640625,
+     "strikes": 105.0,
+     "strike_speed": 1063.8053751587868,
+     "rear_striker": 3.0,
+     "rear_struck": 3.0,
+     "activations": 0.0
+    },
+    "with": {
+     "veh_m": 28400754.8203125,
+     "strikes": 0.0,
+     "strike_speed": 0.0,
+     "rear_striker": 6.0,
+     "rear_struck": 3.0,
+     "activations": 2570.0
+    },
+    "other": {
+     "veh_m": 2866030.1151123047,
+     "strikes": 0.0,
+     "strike_speed": 0.0,
+     "rear_striker": 0.0,
+     "rear_struck": 3.0,
+     "activations": 0.0
+    }
+   }
+  }
+ },
+ "tests": {
+  "H1_seeing_vs_blind": {
+   "RR": 0.46076660272722864,
+   "lo": 0.3618249530922486,
+   "hi": 0.5836285295920871,
+   "p": 1.4235556492113584e-11,
+   "k": [
+    105,
+    223
+   ]
+  },
+  "S1_blind_vs_none": {
+   "RR": 0.9020879402948168,
+   "lo": 0.7494261418542072,
+   "hi": 1.0853384879870909,
+   "p": 0.269058861906464,
+   "k": [
+    223,
+    248
+   ],
+   "holm_reject": false
+  },
+  "S2_with_vs_without_in_seeing": {
+   "RR": 0.0,
+   "lo": 0.0,
+   "hi": 0.03455254119148571,
+   "p": 4.019328911770117e-33,
+   "k": [
+    0,
+    105
+   ],
+   "holm_reject": true
+  },
+  "seeing_vs_none": {
+   "RR": 0.4156519956108458,
+   "lo": 0.32763081269577987,
+   "hi": 0.524256521168172,
+   "p": 3.349435003921954e-15,
+   "k": [
+    105,
+    248
+   ]
+  },
+  "crashes_seeing_vs_none": {
+   "RR": 0.43512594049503794,
+   "lo": 0.3483252051468593,
+   "hi": 0.5409265470015198,
+   "p": 2.5555800856040608e-15,
+   "k": [
+    121,
+    273
+   ]
+  },
+  "rear_seeing_vs_none": {
+   "RR": 0.49086521386423704,
+   "lo": 0.1942596623025468,
+   "hi": 1.1506456895990493,
+   "p": 0.08460839916967472,
+   "k": [
+    9,
+    18
+   ]
+  },
+  "rear_blind_vs_none": {
+   "RR": 0.6130782015755506,
+   "lo": 0.26166485158307456,
+   "hi": 1.3706757268177765,
+   "p": 0.26494886625769704,
+   "k": [
+    11,
+    18
+   ]
+  },
+  "placebo_with_vs_without_in_none": {
+   "RR": 0.872796356134685,
+   "lo": 0.6744446729366952,
+   "hi": 1.128535867995456,
+   "p": 0.30954681423950026,
+   "k": [
+    118,
+    130
+   ]
+  },
+  "struck_with_vs_without_in_seeing": {
+   "RR": 0.9663259385279482,
+   "lo": 0.1294273656000149,
+   "hi": 7.214747941001218,
+   "p": 1.0,
+   "k": [
+    3,
+    3
+   ]
+  },
+  "unequipped_seeing_vs_none": {
+   "RR": 0.7912518941197457,
+   "lo": 0.6059168342436361,
+   "hi": 1.0312423825947694,
+   "p": 0.07816851488932247,
+   "k": [
+    105,
+    130
+   ]
+  },
+  "H1_met": true
+ },
+ "seed": 51,
+ "seconds": 600.0,
+ "share": 0.5,
+ "aeb_ped": 40.0,
+ "sight_ped": 30.0
+}

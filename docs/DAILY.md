@@ -25,8 +25,14 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
 8. ~~**Sequential tests**~~ (done 2026-12-24: `avlab.seqtest`, stops a comparison of two crash rates when the counts have decided). Still open:
    a stratified version (by street or crash type), a version for paired worlds (`crn`), use in AVBench.
+9. ~~**Emergency braking in human-driven cars**~~ (done 2026-12-25: `Behaviour.p_aeb`, `Behaviour.aeb_ped`, `avlab.aeb`). Still open: missed
+   detections, a reaction delay, false alarms.
 
 ## What to try next (running list)
+
+0000000000000000000. **Emergency braking** (2026-12-25): half a fleet with AEB that sees pedestrians in the dark had 0.46x (0.36 to 0.58) the night
+   strikes of the same fleet with blind AEB. The sensor was perfect. Next: miss rate and delay dose curves with `p_dart`; AEB share against
+   AV share; rear-end crashes with distracted drivers.
 
 000000000000000000. **Stop when decided** (2026-12-24): `avlab.seqtest` decided a contrast after 8 of 10 minutes. Next: AVBench rows compared with it
    (stop a driver pair when it is decided); a sequential test on paired worlds (`crn`), which should need fewer crashes; a tuned prior
@@ -197,6 +203,55 @@ Merged on 2026-12-23 with their history. Each is a row under "Features" or "What
 | `daily/2026-12-19` (PR #6), `daily/2026-12-20` | crash partners at junctions: one simulator hook, both experiments |
 
 ---
+
+## 2026-12-25 - Emergency braking in human-driven cars
+What changed: `Behaviour.p_aeb` gives a share of human-driven cars and vans automatic emergency braking (AEB), and `Behaviour.aeb_ped` sets how
+far it sees pedestrians (0 = never). Off by default. `avlab.aeb` compares fleets and splits every count by whether the car carries AEB.
+Files: `xnet/sim.py`, `avlab/aeb.py`, `avlab/aeb_plot.py`, `tests/test_aeb.py`.
+Why: at night on roads without streetlights, cars with pedestrian AEB had the same crash risk as cars without it, against 27 % fewer
+pedestrian crashes overall ([IIHS on Cicchino 2022](https://www.iihs.org/news/detail/pedestrian-crash-avoidance-systems-cut-crashes--but-not-in-the-dark)).
+The US rule that requires AEB in new cars may be delayed by two years ([NHTSA proposal, 27 November 2026](https://www.federalregister.gov/documents/2026/11/27/2026-24140/federal-motor-vehicle-safety-standards-automatic-emergency-braking-systems-for-light-vehicles)).
+How it works:
+
+```
+equipped = human car or van, and hash(vehicle id) < p_aeb        # fixed for the trip, does not look at the driver
+need = max of  max(v - v_leader, 0)^2 / (2 (gap - 0.5 m))        # leader within 60 m
+               v^2 / (2 (d - 0.5 m))                             # each occupied crosswalk ahead at distance d <= aeb_ped
+if equipped and need > 5 m/s^2:  brake at 9 m/s^2 x friction     # also when the driver is distracted
+keep braking until need < 1 m/s^2
+```
+
+Experiment (written before the run, `results/daily/2026-12-25/predictions.md`): Oakland at night (`sight_ped` 30 m), seed 51, 48 copies per arm,
+600 s after a 120 s warm-up. Arms: no AEB; half the cars with AEB that is blind to pedestrians; the same half with AEB that sees them up to 40 m.
+H1: pedestrian strikes per vehicle-km, $\mathrm{RR} = \lambda_\text{seeing} / \lambda_\text{blind} < 1$, exact conditional Poisson test, two-sided
+$p < 0.05$. Expected RR 0.55, which needs 44 strikes per arm for a power of 0.8.
+S1: blind against none, no difference expected. S2: inside the seeing arm, cars with AEB against cars without. Holm over S1 and S2.
+
+Result (`results/aeb/aeb.json`):
+
+| arm | strikes | vehicle-km | per 1000 km | rear-end strikers | mean speed |
+|---|---|---|---|---|---|
+| no AEB | 248 | 57639 | 4.30 | 18 | 15.5 km/h |
+| half, blind to pedestrians | 223 | 57454 | 3.88 | 11 | 15.3 km/h |
+| half, sees pedestrians in the dark | 105 | 58711 | 1.79 | 9 | 15.6 km/h |
+
+| test | result | met |
+|---|---|---|
+| H1, seeing vs blind | RR 0.46 (0.36 to 0.58), p 1.4e-11 | yes |
+| S1, blind vs none | RR 0.90 (0.75 to 1.09), p 0.27 | as predicted, no difference shown |
+| S2, with vs without AEB, same streets | 0 against 105 strikes, RR 0 (0 to 0.035), p 4e-33 | yes |
+
+The experiment succeeded. Half a fleet with AEB that sees in the dark cut night strikes by 54 % against the same fleet with blind AEB.
+In the city without AEB, the cars that would have carried it struck pedestrians at 0.87x (0.67 to 1.13) the rate of the others, so the draw is fair.
+The seeing system braked 90 times per 1000 km driven by equipped cars, about 21 times per strike avoided. The blind one braked 16 times.
+Limits: the zero is partly built in. The sensor never misses, and a pedestrian here never steps out closer than $4 + 1.5v$ metres, while a full stop
+takes about $v^2/18$, which is shorter at every city speed. Real systems do worse, so read 0.46 as an upper bound on the benefit under these assumptions.
+Rear-end counts (18, 11, 9) are too few to say whether hard braking causes or prevents them.
+GIF: [docs/img/aeb.gif](img/aeb.gif), one strike replayed from the same saved state with AEB. Figure: [docs/img/aeb.png](img/aeb.png).
+Merge: yes. Tests pass. With AEB off the counters of 16 copies are identical and the time ratio is 1.003. The numbers match the results file, the code
+is complete, no conflict with `main`.
+Next: AEB with missed detections, a reaction delay and pedestrians who step out close (`p_dart`); AEB share against AV share at equal cost;
+rear-end crashes with distracted drivers, where AEB and hard braking pull in opposite directions.
 
 ## 2026-12-24 - A test that stops a simulation when it has decided
 What changed: `avlab.seqtest` compares two crash rates and may be checked after every simulated minute. `RateTest` takes any two counts.

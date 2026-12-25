@@ -122,6 +122,12 @@ class Behaviour(NamedTuple):
     # copy uses row lit_plan - 1. A lit crosswalk is seen as by day, from any distance. One compiled program can hold
     # copies with different lighting plans (see avlab.lights).
     lit_plan: float = 0.0
+    # automatic emergency braking (0 = off): share of human-driven cars and vans that carry it, drawn once per vehicle from its
+    # id (aeb_equipped). It takes over at the hardest braking the road allows when avoiding contact needs more than AEB["a_on"],
+    # even if the driver is distracted. It always sees vehicles; it sees a pedestrian on a crosswalk only within aeb_ped metres
+    # (0 = never, a system that is blind to pedestrians in the dark). Buses, bicycles and AVs do not carry it.
+    p_aeb: float = 0.0
+    aeb_ped: float = 40.0
     # common random numbers (0 = off, the stored default): 1 draws every per-vehicle uniform from a hash of (step, vehicle id,
     # stream) instead of from the vehicle's slot, so a vehicle keeps its dice when another world (a different policy, AV share
     # or risk knob) puts it in another slot; worlds that differ in one knob then differ by the fewest possible events.
@@ -172,6 +178,9 @@ R = Reward()
 SHIELD = "idm"  # the AV safety filter (read at trace time, like R): "idm" envelope (learned AVs), "cbf" barrier
 #                 function (every AV), "off" (the raw policy)
 CBF = dict(alpha=1.0, tau=0.5, d0=2.0, b=6.0, alpha_v=1.5, margin=1.5, a_go=1.6)  # barrier gains and assumptions
+
+AEB = dict(a_on=5.0, a_off=1.0, range=60.0, d0=0.5)  # emergency braking starts when avoiding contact d0 [m] short needs more than a_on
+#             [m/s^2], and goes on until it needs less than a_off; range [m]: how far it sees vehicles
 
 
 def cbf_bound(g, v, vl, al, p=CBF):
@@ -368,6 +377,12 @@ def idm(v, v0, gap, vl, amax, b, T, s0):
 def idm_plus(v, v0, gap, vl, amax, b, T, s0):
     s_star = s0 + jnp.maximum(0.0, v * T + v * (v - vl) / (2.0 * jnp.sqrt(amax * b)))
     return amax * jnp.minimum(1.0 - (v / jnp.maximum(v0, 0.1)) ** 4, 1.0 - (s_star / jnp.maximum(gap, 0.1)) ** 2)
+
+
+def aeb_equipped(uid, kind, av, p):
+    """Which vehicles carry emergency braking (Behaviour.p_aeb): human-driven cars and vans, by a hash of the vehicle's id, so a
+    vehicle that has it at share p has it at every larger share."""
+    return ~av & ((kind == CAR) | (kind == VAN)) & (hash_uniform(jnp.uint32(0xAEB), uid, 80) < p)
 
 
 def signal_state(net, t):
@@ -763,6 +778,19 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
         shield_cut = jnp.where(av_ctl, a_cmd - jnp.maximum(jnp.minimum(a_cmd, filt), a_min), 0.0)  # what the filter takes off
         a_av = jnp.maximum(jnp.minimum(a_cmd, filt) if SHIELD != "off" else a_cmd, a_min)
         acc = jnp.where(av_ctl & ~halted, a_av, acc)
+    aeb_on = jnp.zeros(N, bool)
+    if not known_off(beh.p_aeb):  # automatic emergency braking: the deceleration that still avoids contact, v^2 / (2 d)
+        v_l = jnp.where(lead_any >= 0, st.v[jnp.maximum(lead_any, 0)], 0.0)
+        need = jnp.where(gap_lead < AEB["range"], jnp.maximum(st.v - v_l, 0.0) ** 2 / (2.0 * jnp.maximum(gap_lead - AEB["d0"], 0.1)), 0.0)
+        leg_x = net["link_leg_out"][net["mov_out"][mbox]]
+        for d_p, leg_p, ok_p in ((dist, leg_in, on_link & (mv >= 0)), (d_out, leg_out, on_link & (mv >= 0) & enter), (dist, leg_x, in_box),
+                                 (d2, legB, in_box | (on_link & (mv >= 0) & enter))):
+            busy = ok_p & (leg_p >= 0) & ped_on[jnp.maximum(leg_p, 0)] & (d_p <= beh.aeb_ped)
+            need = jnp.maximum(need, jnp.where(busy, st.v ** 2 / (2.0 * jnp.maximum(d_p - AEB["d0"], 0.1)), 0.0))
+        braking = st.acc < -AEB["a_on"]  # already in emergency braking: keep on until a_off
+        aeb_on = aeb_equipped(st.uid, st.kind, st.av, beh.p_aeb) & alive & ~halted & (st.v > 0.5) & \
+            (need > jnp.where(braking, AEB["a_off"], AEB["a_on"]))
+        acc = jnp.where(aeb_on, a_min, acc)
     acc = jnp.where(halted, a_min, acc)
     v_new = jnp.maximum(st.v + acc * DT, 0.0)
     s_new = st.s + 0.5 * (st.v + v_new) * DT
@@ -1074,7 +1102,7 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
                          lead=lead_any, gap_lead=gap_lead, s_state=s_state, must_lc=must_lc, crashed=crashed, rear=rear,
                          ped_hit=ped_hit, in_hit=in_hit, ss=ss_crash, occ=(valid & occ).any(1), arriving=(valid & arriving).any(1),
                          first_other=(valid & first_other).any(1), teleport=teleport, line_stop=line_stop, halted=halted,
-                         red_run=red_run, ydec=ydec, stoppable=stoppable, distracted=distracted, v=st.v, tlen=tlen, late_runner=late_runner)
+                         red_run=red_run, ydec=ydec, stoppable=stoppable, distracted=distracted, aeb=aeb_on, v=st.v, tlen=tlen, late_runner=late_runner)
     return out
 
 
