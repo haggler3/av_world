@@ -262,7 +262,7 @@ def seed_state(net, geo, scene, frame, key=0, n_slots=1024, matcher=None, max_d=
     ys = np.array([v["y"][j] for v, j in live])
     hs = np.array([v["yaw"][j] for v, j in live])
     trk, arc, dist = matcher.match(xs, ys, hs, max_d=max_d)
-    a = {f: np.array(getattr(st, f)) for f in st._fields if f not in ("key", "t", "m", "ped_t", "link_vs", "link_n")}
+    a = {f: np.array(getattr(st, f)) for f in st._fields if f not in ("key", "t", "m", "ped_t", "mid", "link_vs", "link_n")}
     slots = {}
     used = set()
     for (v, j), t, s, d in zip(live, trk, arc, dist):

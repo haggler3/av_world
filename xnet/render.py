@@ -196,6 +196,12 @@ def snapshot_artists(ax, net, geo, tracks, st, zoom, sig_heads):
         p0, p1 = np.where(flip, pb, pa), np.where(flip, pa, pb)
         pp = p0 + (p1 - p0) * prog[:, None]
         arts.append(ax.scatter(pp[:, 0], pp[:, 1], s=14, c="#f778ba", edgecolors="white", lw=0.5, zorder=10))
+    if zoom and (st.mid[1] > 0).any():  # crossing away from the junction, from the kerb to the centre line
+        k = np.nonzero(st.mid[1] > 0)[0]
+        mx, left, dur = st.mid[:, k]
+        px, py, pth = tracks.pose(2 * k, mx, np.zeros(len(k)))
+        off = net["link_lanes"][k] * X.MID["lane"] - (dur - left) * X.MID["walk"] - 0.5 * X.MID["lane"]  # to the right of lane 0's centre
+        arts.append(ax.scatter(px + np.sin(pth) * off, py - np.cos(pth) * off, s=22, c="#f778ba", edgecolors="white", lw=0.5, zorder=10))
     return arts
 
 

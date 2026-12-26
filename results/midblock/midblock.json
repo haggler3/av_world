@@ -1,0 +1,186 @@
+{
+ "rows": {
+  "base": {
+   "copies": 24,
+   "strikes": 170,
+   "crossings": 56198,
+   "cross_strikes": 3,
+   "veh_km": 22645.48,
+   "strike_kmh": 29.941259831260233,
+   "speed_kmh": 16.409560023695352,
+   "crashes": 176,
+   "rear": 2,
+   "var_over_mean": 0.4900255754475704,
+   "split": {
+    "slow": {
+     "strikes": 170.0,
+     "strike_speed": 1413.8928253650665,
+     "crossings": 55285.0,
+     "veh_m": 20450844.7734375,
+     "cross_strikes": 0.0
+    },
+    "fast": {
+     "strikes": 0.0,
+     "strike_speed": 0.0,
+     "crossings": 913.0,
+     "veh_m": 2194642.6206054688,
+     "cross_strikes": 3.0
+    }
+   }
+  },
+  "limit": {
+   "copies": 24,
+   "strikes": 124,
+   "crossings": 56093,
+   "cross_strikes": 3,
+   "veh_km": 21531.028,
+   "strike_kmh": 23.168154144287108,
+   "speed_kmh": 14.87975056472127,
+   "crashes": 131,
+   "rear": 3,
+   "var_over_mean": 0.7517531556802244,
+   "split": {
+    "slow": {
+     "strikes": 124.0,
+     "strike_speed": 798.0141983032227,
+     "crossings": 55209.0,
+     "veh_m": 19485722.453125,
+     "cross_strikes": 3.0
+    },
+    "fast": {
+     "strikes": 0.0,
+     "strike_speed": 0.0,
+     "crossings": 884.0,
+     "veh_m": 2045306.2294921875,
+     "cross_strikes": 0.0
+    }
+   }
+  },
+  "aeb": {
+   "copies": 24,
+   "strikes": 73,
+   "crossings": 55919,
+   "cross_strikes": 2,
+   "veh_km": 22735.818,
+   "strike_kmh": 28.47437474041769,
+   "speed_kmh": 16.766087288632683,
+   "crashes": 78,
+   "rear": 1,
+   "var_over_mean": 0.8999404407385349,
+   "split": {
+    "slow": {
+     "strikes": 73.0,
+     "strike_speed": 577.3970433473587,
+     "crossings": 54966.0,
+     "veh_m": 20539371.3828125,
+     "cross_strikes": 2.0
+    },
+    "fast": {
+     "strikes": 0.0,
+     "strike_speed": 0.0,
+     "crossings": 953.0,
+     "veh_m": 2196442.0805664062,
+     "cross_strikes": 0.0
+    }
+   }
+  },
+  "night": {
+   "copies": 24,
+   "strikes": 165,
+   "crossings": 56041,
+   "cross_strikes": 91,
+   "veh_km": 22094.26,
+   "strike_kmh": 29.5579694925655,
+   "speed_kmh": 16.061456483771714,
+   "crashes": 265,
+   "rear": 7,
+   "var_over_mean": 1.0158102766798418,
+   "split": {
+    "slow": {
+     "strikes": 161.0,
+     "strike_speed": 1306.333141028881,
+     "crossings": 55080.0,
+     "veh_m": 20051829.15625,
+     "cross_strikes": 61.0
+    },
+    "fast": {
+     "strikes": 4.0,
+     "strike_speed": 48.407127380371094,
+     "crossings": 961.0,
+     "veh_m": 2042426.0498046875,
+     "cross_strikes": 30.0
+    }
+   }
+  }
+ },
+ "tests": {
+  "H1_limit_vs_base": {
+   "RR": 0.730777144259376,
+   "lo": 0.5750348316172434,
+   "hi": 0.9265489644874023,
+   "p": 0.008575427210103818,
+   "k": [
+    124,
+    170
+   ]
+  },
+  "S1_aeb_vs_base": {
+   "RR": 0.43155425442052214,
+   "lo": 0.3234269195180781,
+   "hi": 0.5709704663332943,
+   "p": 4.470776344904344e-10,
+   "k": [
+    73,
+    170
+   ]
+  },
+  "night_vs_base": {
+   "RR": 0.9733073579532633,
+   "lo": 0.7808475387897504,
+   "hi": 1.212975830125948,
+   "p": 0.8271021330647911,
+   "k": [
+    165,
+    170
+   ]
+  },
+  "night_vs_base_slow": {
+   "RR": 0.9505836430432739,
+   "lo": 0.7614725264355452,
+   "hi": 1.1862487628020721,
+   "p": 0.6603870847584363,
+   "k": [
+    161,
+    170
+   ]
+  },
+  "night_vs_base_fast": {
+   "RR": Infinity,
+   "lo": 0.6271521640746778,
+   "hi": Infinity,
+   "p": 0.12549209850950538,
+   "k": [
+    4,
+    0
+   ]
+  },
+  "crosswalk_night_vs_base": {
+   "RR": 31.09010635944962,
+   "lo": 10.307269803910012,
+   "hi": 153.55350381082744,
+   "p": 3.024908649757488e-24,
+   "k": [
+    91,
+    3
+   ]
+  },
+  "H1_met": true,
+  "S1_met": true
+ },
+ "seed": 61,
+ "seconds": 480.0,
+ "warm_s": 120.0,
+ "mid_rate": 300.0,
+ "sight_ped": 30.0,
+ "fast_kmh": 45.0
+}

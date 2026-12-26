@@ -128,6 +128,13 @@ class Behaviour(NamedTuple):
     # (0 = never, a system that is blind to pedestrians in the dark). Buses, bicycles and AVs do not carry it.
     p_aeb: float = 0.0
     aeb_ped: float = 40.0
+    # pedestrians who cross away from the junctions (0 = off): attempts per km of link per hour, at a uniform place along the
+    # middle 60 % of links of at least MID["min_len"] metres. The pedestrian walks from the kerb to the centre line (a two-way street is
+    # two links, crossed one at a time) and steps out only if every car that is coming needs longer than the crossing time plus
+    # mid_margin + U(-2, 2) seconds. A driver reacts st.react seconds after the pedestrian is in view (night: within sight_ped;
+    # street lights stand at crosswalks and do not help here). Emergency braking sees them within aeb_ped, without that delay.
+    mid_rate: float = 0.0
+    mid_margin: float = 0.0  # 0: median accepted gap 2.8 s on a one-lane link
     # common random numbers (0 = off, the stored default): 1 draws every per-vehicle uniform from a hash of (step, vehicle id,
     # stream) instead of from the vehicle's slot, so a vehicle keeps its dice when another world (a different policy, AV share
     # or risk knob) puts it in another slot; worlds that differ in one knob then differ by the fewest possible events.
@@ -183,6 +190,10 @@ AEB = dict(a_on=5.0, a_off=1.0, range=60.0, d0=0.5)  # emergency braking starts 
 #             [m/s^2], and goes on until it needs less than a_off; range [m]: how far it sees vehicles
 
 
+MID = dict(min_len=60.0, lane=3.6, walk=1.3, side=0.45, view=80.0)  # mid-block crossings: shortest link [m], lane width [m], walking
+#             speed [m/s], how deep in a lane a pedestrian must be to be struck [m], how far a driver looks by day [m]
+
+
 def cbf_bound(g, v, vl, al, p=CBF):
     """Longitudinal control barrier function. h = g - d0 - tau v - (v^2 - vl^2) / 2b (room to stop behind an obstacle that
     itself brakes at b). Keeping hdot + alpha h >= 0, with hdot = (vl - v) + vl al / b - a (tau + v / b), bounds the
@@ -234,6 +245,7 @@ class State(NamedTuple):
     uid: jnp.ndarray  # vehicle identity: the global index of the spawn attempt that created it (step * 24 + attempt)
     blind_t: jnp.ndarray  # AV perception fault left [s]: > 0 blackout, < 0 phantom obstacle
     ped_t: jnp.ndarray  # [legs] crossing time left
+    mid: jnp.ndarray  # [3, L] the mid-block pedestrian of each link: place [m], crossing time left [s] (0 = nobody), full crossing time [s]
     link_vs: jnp.ndarray  # [L] sum of speeds (routing)
     link_n: jnp.ndarray
     m: jnp.ndarray
@@ -272,7 +284,7 @@ def reset(key, net, n_slots):
     return State(key=key, t=jnp.zeros(()), alive=zb, trk=zi, s=z, v=z, dest=zi, nxt=zi, kind=zi, v0f=z + 1, T=z + 1.4,
                  amax=z + 1.5, b=z + 2.0, s0=z + 2.0, length=z + 4.6, runner=zb, nolook=zb, nosignal=zb, aggr=zb, av=zb,
                  react=z + 1.0, dist_t=z, stop_t=z, park_s=z - 1, broken=zb, wreck_t=z, stopped=zb, wait_t=z, red_t=z, ydec=zi,
-                 ran_red=zb, stuck_t=z, behind_t=z, lc_t=z, t0=z, acc=z, gsc=z + 1.25, blind_t=z, pulse_t=z, uid=zi, ped_t=jnp.zeros(net["leg_node"].shape[0]),
+                 ran_red=zb, stuck_t=z, behind_t=z, lc_t=z, t0=z, acc=z, gsc=z + 1.25, blind_t=z, pulse_t=z, uid=zi, ped_t=jnp.zeros(net["leg_node"].shape[0]), mid=jnp.zeros((3, L)),
                  link_vs=jnp.zeros(L), link_n=jnp.zeros(L), m=jnp.zeros(NM))
 
 
@@ -667,6 +679,19 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
         (~night | (d2 <= beh.sight_ped) | lit_leg(legB))
     ped2_gap = jnp.where(ped2, d2 - 0.5 + st.s0, big)
     stop_gap = jnp.minimum(stop_gap, ped2_gap)
+    mid_off = known_off(beh.mid_rate)
+    if not mid_off:  # pedestrians away from the junctions: on this link, or on the next one (seen across the box)
+        mx, m_left, m_dur = st.mid
+        y_mid = (m_dur - m_left) * MID["walk"]  # how far from the kerb
+        far_edge = (nlanes - lane) * MID["lane"]  # of this car's lane, from the kerb (lane 0 is next to the centre line)
+        in_way = on_link & (m_left[link] > 0) & (mx[link] > st.s) & (y_mid[link] < far_edge - MID["side"])
+        in_way2 = (in_box | (on_link & (mv >= 0))) & (m_left[B] > 0)
+        d_b = d2 - net["link_len"][B]  # to the start of the next link
+        d_mid = jnp.where(in_way, mx[link] - st.s, jnp.where(in_way2, d_b + mx[B], big))
+        l_mid = jnp.where(in_way, link, B)
+        reach = jnp.where(night, jnp.minimum(beh.sight_ped, MID["view"]), MID["view"])
+        aware = (m_dur[l_mid] - m_left[l_mid] >= st.react) & (d_mid <= reach - jnp.where(st.acc < -1.0, 0.0, st.v * st.react))
+        stop_gap = jnp.minimum(stop_gap, jnp.where(alive & aware & ~st.nolook, d_mid - 0.5 + st.s0, big))
     gap_lead_c = jnp.minimum(gap_lead, court_gap)
     v_lead = jnp.where(court_gap < gap_lead, court_v, v_lead)
     g_eff = jnp.minimum(jnp.minimum(gap_lead_c, stop_gap), park_gap)
@@ -787,6 +812,8 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
                                  (d2, legB, in_box | (on_link & (mv >= 0) & enter))):
             busy = ok_p & (leg_p >= 0) & ped_on[jnp.maximum(leg_p, 0)] & (d_p <= beh.aeb_ped)
             need = jnp.maximum(need, jnp.where(busy, st.v ** 2 / (2.0 * jnp.maximum(d_p - AEB["d0"], 0.1)), 0.0))
+        if not mid_off:
+            need = jnp.maximum(need, jnp.where(d_mid <= beh.aeb_ped, st.v ** 2 / (2.0 * jnp.maximum(d_mid - AEB["d0"], 0.1)), 0.0))
         braking = st.acc < -AEB["a_on"]  # already in emergency braking: keep on until a_off
         aeb_on = aeb_equipped(st.uid, st.kind, st.av, beh.p_aeb) & alive & ~halted & (st.v > 0.5) & \
             (need > jnp.where(braking, AEB["a_off"], AEB["a_on"]))
@@ -885,7 +912,11 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     exit_box = in_box & (s_new >= tlen)
     leg_ex = net["link_leg_out"][net["mov_out"][mbox]]
     ped_hit_out = exit_box & (leg_ex >= 0) & ped_on[jnp.maximum(leg_ex, 0)]
-    ped_hit = (ped_hit_in | ped_hit_out) & ~wreck
+    mid_hit = jnp.zeros(N, bool)
+    if not mid_off:
+        mid_hit = on_link & alive & ~wreck & (st.v > 0.5) & ~do_pass & (m_left[link] > 0) & (st.s < mx[link]) & (s_new >= mx[link]) & \
+            (jnp.abs(y_mid[link] - far_edge + 0.5 * MID["lane"]) < 0.5 * MID["lane"] - MID["side"])
+    ped_hit = ((ped_hit_in | ped_hit_out) & ~wreck) | mid_hit
     crashed = (rear | (in_hit & ~wreck) | ss_crash | ped_hit | close_pass) & alive
     crashed = crashed | jnp.zeros(N, bool).at[jnp.where(close_pass, obst, N)].max(True, mode="drop")
     crashed = crashed | jnp.zeros(N, bool).at[jnp.where(rear, la, N)].max(True, mode="drop")
@@ -973,6 +1004,21 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     ped_start = want_ped & (lawful | reckless | dart)
     ped_t = jnp.where(ped_start, 8.0 + 6.0 * u_ped[2], jnp.maximum(ped_t - DT, 0.0))
 
+    mid, mid_start = st.mid, jnp.zeros(L, bool)
+    if not mid_off:  # who steps out: nobody is crossing here yet, no car stands in the way, every approaching car is far enough away
+        um = jax.random.uniform(jax.random.fold_in(st.key, 15), (3, L))
+        full = net["link_lanes"] * MID["lane"] / MID["walk"]
+        x_try = (0.2 + 0.6 * um[1]) * net["link_len"]
+        t_acc = jnp.maximum(full + beh.mid_margin + 4.0 * um[2] - 2.0, 1.0)
+        d_own = x_try[link] - st.s
+        bad = on_link & alive & (d_own > -st.length - 1.0) & (d_own < 1.0 + st.v * t_acc[link])
+        coming_b = alive & (in_box | enter)  # on the way into the next link
+        bad_b = coming_b & (d_b + x_try[B] < 1.0 + st.v * t_acc[B])
+        blocked_l = jnp.zeros(L, bool).at[jnp.where(bad, link, L)].set(True, mode="drop").at[jnp.where(bad_b, B, L)].set(True, mode="drop")
+        mid_start = (um[0] < beh.mid_rate * net["link_len"] / 1000.0 * DT / 3600.0) & (net["link_len"] >= MID["min_len"]) & (m_left <= 0) & ~blocked_l
+        left = jnp.maximum(m_left - DT, 0.0).at[jnp.where(mid_hit, link, L)].set(0.0, mode="drop")
+        mid = jnp.stack([jnp.where(mid_start, x_try, mx), jnp.where(mid_start, full, left), jnp.where(mid_start, full, m_dur)])
+
     # ---- arrivals: 24 attempts per step, sampled from the sources by rate
     S = u_sp.shape[1]
     p_go = net["src_rate"] * beh.demand * DT / S
@@ -1057,7 +1103,7 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     m = st.m + jnp.stack([jnp.asarray(vals[k], jnp.float32) for k in METRICS])
     new["acc"] = new["acc"].at[slots].set(jnp.where(ok_sp, 0.0, new["acc"][slots]))
     new["gsc"] = new["gsc"].at[slots].set(jnp.where(ok_sp, 1.25, new["gsc"][slots]))
-    out = State(key=key, t=st.t + DT, ped_t=ped_t, link_vs=link_vs, link_n=link_n, m=m, **new)
+    out = State(key=key, t=st.t + DT, ped_t=ped_t, mid=mid, link_vs=link_vs, link_n=link_n, m=m, **new)
     # each AV's barrier, for display and analysis: the value (m; >= 0 safe), the keep-clear zone ahead (stopping
     # distance + margin), and what the filter did this step
     bar = dict(bar_h=jnp.minimum(jnp.minimum(h_stop, h_lead), 99.0), bar_reach=CBF["d0"] + CBF["tau"] * st.v + st.v ** 2 / (2 * CBF["b"]),
@@ -1100,7 +1146,7 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
         bar = bar | dict(in_other=in_other, ss_other=ss_party, j_other=in_other, lc_other=ss_party)  # j_, lc_: names used by avlab.whojunc
         return out, bar | dict(obs=obs, mv=mv, enter=enter, sig_ok=sig_ok, gap_ok=gap_ok, room_ok=room_ok, room=room, cw_busy=cw_busy, dist=dist,
                          lead=lead_any, gap_lead=gap_lead, s_state=s_state, must_lc=must_lc, crashed=crashed, rear=rear,
-                         ped_hit=ped_hit, in_hit=in_hit, ss=ss_crash, occ=(valid & occ).any(1), arriving=(valid & arriving).any(1),
+                         ped_hit=ped_hit, mid_hit=mid_hit, mid_start=mid_start, in_hit=in_hit, ss=ss_crash, occ=(valid & occ).any(1), arriving=(valid & arriving).any(1),
                          first_other=(valid & first_other).any(1), teleport=teleport, line_stop=line_stop, halted=halted,
                          red_run=red_run, ydec=ydec, stoppable=stoppable, distracted=distracted, aeb=aeb_on, v=st.v, tlen=tlen, late_runner=late_runner)
     return out

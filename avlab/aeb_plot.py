@@ -63,9 +63,10 @@ def figure(out="docs/img/aeb.png"):
     print("wrote", out)
 
 
-def fork(seed=52, copies=8, chunk_s=10.0, max_s=400.0, before=3.0, after=4.0):
+def fork(seed=52, copies=8, chunk_s=10.0, max_s=400.0, before=3.0, after=4.0, base=None, hit_key="ped_hit"):
     """Find a strike by a car in the AEB half in a city without AEB, go back to `before` seconds earlier and replay the same
-    state and random key twice: without and with emergency braking. Returns (net, geo, info, slot, {name: states})."""
+    state and random key twice: without and with emergency braking. `base`: Behaviour overrides of the city (default: night);
+    `hit_key`: which strikes count ("mid_hit": those between the junctions). Returns (net, geo, info, slot, {name: states})."""
     import jax
     import jax.numpy as jnp
     from avlab.aeb import RANGE, SHARE, SIGHT
@@ -74,16 +75,17 @@ def fork(seed=52, copies=8, chunk_s=10.0, max_s=400.0, before=3.0, after=4.0):
     from xnet import sim as X
     net, geo, info = NW.build("oakland")
     J, nh = X.to_jnp(net), jnp.asarray(net["nh"])
-    off = C.calibrated(sight_ped=SIGHT)
+    base = dict(sight_ped=SIGHT) if base is None else base
+    off = C.calibrated(**base)
     st = jax.vmap(X.reset, in_axes=(0, None, None))(jax.random.split(jax.random.PRNGKey(seed), copies), J, 1024)
 
     def one(s):
         o, d = X.step(s, J, off, nh, diag=True)
-        hit = d["ped_hit"] & X.aeb_equipped(s.uid, s.kind, s.av, SHARE) & (s.v > 8.0)
+        hit = d[hit_key] & X.aeb_equipped(s.uid, s.kind, s.av, SHARE) & (s.v > 8.0)
         return o, jnp.where(hit.any(), jnp.argmax(hit), -1)
     chunk = jax.jit(lambda s: jax.lax.scan(lambda q, _: jax.vmap(one)(q), s, None, length=int(round(chunk_s / X.DT))))
     single = {n: jax.jit(lambda s, b=b: X.step(s, J, b, nh)) for n, b in
-              (("without", off), ("with", C.calibrated(sight_ped=SIGHT, p_aeb=SHARE, aeb_ped=RANGE)))}
+              (("without", off), ("with", C.calibrated(p_aeb=SHARE, aeb_ped=RANGE, **base)))}
     prev = None
     for _ in range(int(max_s / chunk_s)):
         nxt, who = chunk(st)
@@ -106,11 +108,12 @@ def fork(seed=52, copies=8, chunk_s=10.0, max_s=400.0, before=3.0, after=4.0):
     raise RuntimeError("no strike found; try another seed")
 
 
-def gif(out="docs/img/aeb.gif", r=25.0, hold=10):
+def gif(out="docs/img/aeb.gif", r=25.0, hold=10, title="The same seven seconds twice: a night-time strike, replayed with emergency braking",
+        sub="Oakland at night; both replays start from the same saved state and random key; the driver sees pedestrians within 30 m", **fork_kw):
     from matplotlib.animation import FuncAnimation, PillowWriter
     from xnet import render as RD
     from xnet import sim as X
-    net, geo, info, slot, fr = fork()
+    net, geo, info, slot, fr = fork(**fork_kw)
     ix = X.METRICS.index("pedestrian")
     hits = {n: int(f[-1].m[ix] - f[0].m[ix]) for n, f in fr.items()}
     k_hit = next(k for k in range(len(fr["without"])) if fr["without"][k].wreck_t[slot] > 0)
@@ -123,8 +126,8 @@ def gif(out="docs/img/aeb.gif", r=25.0, hold=10):
         ax.set_facecolor(RD.GROUND)
         mp.draw(ax, labels=False)
         ax.set(xlim=(cx[0] - r, cx[0] + r), ylim=(cy[0] - r, cy[0] + r), aspect="equal", xticks=[], yticks=[])
-    fig.text(0.01, 0.945, "The same seven seconds twice: a night-time strike, replayed with emergency braking", color=FG, fontsize=13, weight="bold")
-    fig.text(0.01, 0.895, "Oakland at night; both replays start from the same saved state and random key; the driver sees pedestrians within 30 m", color=MUTED, fontsize=8.8)
+    fig.text(0.01, 0.945, title, color=FG, fontsize=13, weight="bold")
+    fig.text(0.01, 0.895, sub, color=MUTED, fontsize=8.8)
     fig.text(0.01, 0.02, "blue ring: the car   red ring: it struck a pedestrian   pink dot: pedestrian crossing   other shapes: traffic   (played at 2x speed)", color=MUTED, fontsize=8.8)
     arts = []
 
