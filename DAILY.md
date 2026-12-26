@@ -27,8 +27,14 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    a stratified version (by street or crash type), a version for paired worlds (`crn`), use in AVBench.
 9. ~~**Emergency braking in human-driven cars**~~ (done 2026-12-25: `Behaviour.p_aeb`, `Behaviour.aeb_ped`, `avlab.aeb`). Still open: missed
    detections, a reaction delay, false alarms.
+10. ~~**Pedestrians away from the junctions**~~ (done 2026-12-26: `Behaviour.mid_rate`, `Behaviour.mid_margin`, `avlab.midblock`). Still open:
+   pedestrians who judge distance instead of time, both halves of a two-way street in one walk, gaps misjudged in the dark, parked cars that hide them.
 
 ## What to try next (running list)
+
+00000000000000000000. **Crossing between junctions** (2026-12-26): 30 km/h everywhere had 0.73x (0.58 to 0.93) the strikes per crossing, AEB in half the
+   cars 0.43x, night 0.97x. Real mid-block deaths happen mostly in the dark, so the model misses something. Next: pedestrians who judge by distance and
+   misjudge in the dark; a city with 56 to 72 km/h arterials; `avlab.crashlog` rows that tell mid-block strikes from crosswalk ones; policies on AVBench with `mid_rate`.
 
 0000000000000000000. **Emergency braking** (2026-12-25): half a fleet with AEB that sees pedestrians in the dark had 0.46x (0.36 to 0.58) the night
    strikes of the same fleet with blind AEB. The sensor was perfect. Next: miss rate and delay dose curves with `p_dart`; AEB share against
@@ -203,6 +209,58 @@ Merged on 2026-12-23 with their history. Each is a row under "Features" or "What
 | `daily/2026-12-19` (PR #6), `daily/2026-12-20` | crash partners at junctions: one simulator hook, both experiments |
 
 ---
+
+## 2026-12-26 - Pedestrians who cross between the junctions
+What changed: `Behaviour.mid_rate` adds pedestrians who cross a street away from its junctions, and `Behaviour.mid_margin` sets how tight a gap they
+take. Both are off by default. Until now a pedestrian existed only on a crosswalk. Human drivers, AVs and emergency braking (AEB) all respond to them.
+Files: `xnet/sim.py`, `xnet/render.py`, `xnet/avdata.py`, `avlab/midblock.py`, `avlab/midblock_plot.py`, `avlab/aeb_plot.py` (its replay now takes any city), `tests/test_midblock.py`.
+Why: 74 % of US pedestrian deaths in 2023 happened away from intersections ([NHTSA](https://www.nhtsa.gov/book/countermeasures-that-work/pedestrian-safety), read as a search summary).
+How it works, for each street (one direction) of at least 60 m, with width $w$ = 3.6 m per lane, walking speed 1.3 m/s, crossing time $T = w / 1.3$:
+
+```
+with probability mid_rate x length x dt:  pick a place x in the middle 60 % and a time gap g = max(T + mid_margin + U(-2, 2), 1 s)
+step out only if nobody is crossing here, no car stands at x, and every approaching car has  distance > 1 m + v g
+walk from the kerb to the centre line in T seconds
+driver: once the pedestrian has been out for the reaction time t_r (0.7 to 1.5 s, AV 0.3 s), and is within view - v t_r,
+        treat x as a stop line until they have left the lane      # view: 80 m by day, sight_ped at night
+AEB:    needs v^2 / (2 (d - 0.5 m)) > 5 m/s^2 within aeb_ped, no reaction time
+strike: the front of a car passes x while the pedestrian is inside its lane
+```
+
+With margin 0 the median gap on a one-lane street is 2.8 s. A study of mid-block crosswalks puts the median critical gap near 2.75 s
+([Mansour Khaki and Mohammadnazar 2021](https://arxiv.org/abs/2101.10903); the value is from a search summary, the abstract does not give it).
+
+Experiment (written before the run, `results/daily/2026-12-26/predictions.md`): Oakland, `mid_rate` 300 per km per hour, seed 61, 24 copies per arm,
+480 s after a 120 s warm-up. H1: strikes per crossing, $\mathrm{RR} = \lambda_\text{30 km/h} / \lambda_\text{posted} < 1$, exact conditional Poisson test,
+two-sided $p < 0.05$. Expected RR 0.6 with 144 strikes in the base arm, power 0.95 (0.74 at RR 0.7). S1: AEB in half the cars against none, $< 1$.
+The first plan was to test night against day. Two pilots showed no difference (27 against 31 strikes, 62 against 76), so night became descriptive before the plan was written.
+
+Result (`results/midblock/midblock.json`):
+
+| arm | strikes | crossings | per 1000 crossings | impact speed | mean traffic speed |
+|---|---|---|---|---|---|
+| day, posted limits | 170 | 56198 | 3.03 | 29.9 km/h | 16.4 km/h |
+| day, 30 km/h everywhere | 124 | 56093 | 2.21 | 23.2 km/h | 14.9 km/h |
+| day, half the cars have AEB | 73 | 55919 | 1.31 | 28.5 km/h | 16.8 km/h |
+| night, drivers see 30 m | 165 | 56041 | 2.94 | 29.6 km/h | 16.1 km/h |
+
+| test | result | met |
+|---|---|---|
+| H1, 30 km/h vs posted | RR 0.73 (0.58 to 0.93), p 0.0086 | yes |
+| S1, AEB vs none | RR 0.43 (0.32 to 0.57), p 4.5e-10 | yes |
+| night vs day, descriptive | RR 0.97 (0.78 to 1.21), p 0.83 | no claim |
+
+The experiment succeeded, with a smaller effect than the 0.6 expected. The lower limit cut strikes by 27 % and the speed of the strikes that remained by 23 %.
+It cost 9 % of the mean traffic speed. AEB did more because it skips the reaction time, which uses most of a short gap.
+Night did nothing here, while strikes at crosswalks rose from 3 to 91 in the same run. On a 40 km/h street 30 m of sight is enough to stop, and 606 of 622 links have that limit.
+Limits: on real roads most of these deaths happen in the dark, so the model lacks part of the cause: faster arterials, and pedestrians who misjudge or
+are not seen at all. About 3 strikes per 1000 crossings is far above any real street; the rate was raised to get counts, so read the ratios only.
+Everyone obeyed the limit, the AEB sensor never misses, and a pedestrian crosses one direction of a two-way street at a time.
+GIF: [docs/img/midblock.gif](img/midblock.gif), one strike replayed from the same saved state with AEB. Figure: [docs/img/midblock.png](img/midblock.png).
+Merge: yes. Tests pass (`tests/test_scene3d.py` crashes in VTK without a display, on the old `main` too; run it with `xvfb-run -a`). With the field off
+the counters of 16 copies are identical and the time ratio is 1.000. The numbers match the results file, the code
+is complete, no conflict with `main`.
+Next: pedestrians who judge distance instead of time and misjudge it at night; a city with faster arterials; AVBench policies with `mid_rate` on.
 
 ## 2026-12-25 - Emergency braking in human-driven cars
 What changed: `Behaviour.p_aeb` gives a share of human-driven cars and vans automatic emergency braking (AEB), and `Behaviour.aeb_ped` sets how
