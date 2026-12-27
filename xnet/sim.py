@@ -135,6 +135,11 @@ class Behaviour(NamedTuple):
     # street lights stand at crosswalks and do not help here). Emergency braking sees them within aeb_ped, without that delay.
     mid_rate: float = 0.0
     mid_margin: float = 0.0  # 0: median accepted gap 2.8 s on a one-lane link
+    # how that pedestrian judges a gap (read only with mid_rate > 0): 0 = by time, a car must be farther than v g for the gap g [s];
+    # 1 = by distance, it must be farther than mid_vref g whatever its speed v, so a faster car leaves less time than they think.
+    # Between 0 and 1 the assumed speed is v + mid_judge (mid_vref - v). mid_vref [m/s] is the speed they take for granted.
+    mid_judge: float = 0.0
+    mid_vref: float = 10.0
     # common random numbers (0 = off, the stored default): 1 draws every per-vehicle uniform from a hash of (step, vehicle id,
     # stream) instead of from the vehicle's slot, so a vehicle keeps its dice when another world (a different policy, AV share
     # or risk knob) puts it in another slot; worlds that differ in one knob then differ by the fewest possible events.
@@ -1011,9 +1016,10 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
         x_try = (0.2 + 0.6 * um[1]) * net["link_len"]
         t_acc = jnp.maximum(full + beh.mid_margin + 4.0 * um[2] - 2.0, 1.0)
         d_own = x_try[link] - st.s
-        bad = on_link & alive & (d_own > -st.length - 1.0) & (d_own < 1.0 + st.v * t_acc[link])
+        v_j = st.v if known_off(beh.mid_judge) else st.v + beh.mid_judge * (beh.mid_vref - st.v)  # the speed they reckon with
+        bad = on_link & alive & (d_own > -st.length - 1.0) & (d_own < 1.0 + v_j * t_acc[link])
         coming_b = alive & (in_box | enter)  # on the way into the next link
-        bad_b = coming_b & (d_b + x_try[B] < 1.0 + st.v * t_acc[B])
+        bad_b = coming_b & (d_b + x_try[B] < 1.0 + v_j * t_acc[B])
         blocked_l = jnp.zeros(L, bool).at[jnp.where(bad, link, L)].set(True, mode="drop").at[jnp.where(bad_b, B, L)].set(True, mode="drop")
         mid_start = (um[0] < beh.mid_rate * net["link_len"] / 1000.0 * DT / 3600.0) & (net["link_len"] >= MID["min_len"]) & (m_left <= 0) & ~blocked_l
         left = jnp.maximum(m_left - DT, 0.0).at[jnp.where(mid_hit, link, L)].set(0.0, mode="drop")

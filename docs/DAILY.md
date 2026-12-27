@@ -28,12 +28,16 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 9. ~~**Emergency braking in human-driven cars**~~ (done 2026-12-25: `Behaviour.p_aeb`, `Behaviour.aeb_ped`, `avlab.aeb`). Still open: missed
    detections, a reaction delay, false alarms.
 10. ~~**Pedestrians away from the junctions**~~ (done 2026-12-26: `Behaviour.mid_rate`, `Behaviour.mid_margin`, `avlab.midblock`). Still open:
-   pedestrians who judge distance instead of time, both halves of a two-way street in one walk, gaps misjudged in the dark, parked cars that hide them.
+   ~~pedestrians who judge distance instead of time~~ (done 2026-12-27: `Behaviour.mid_judge`, `avlab.midjudge`), both halves of a two-way street in one walk, gaps misjudged in the dark, parked cars that hide them.
 
 ## What to try next (running list)
 
+000000000000000000000. **Judging a gap by distance** (2026-12-27): a 30 km/h limit cut strikes to 0.42x (0.34 to 0.51) for pedestrians who judge distance and
+   0.72x (0.60 to 0.87) for those who judge time. Next: a dose curve over `mid_vref` (25 to 50 km/h) and `mid_judge`; the same contrast where only some
+   drivers obey the limit; a source for how much people misjudge speed in the dark.
+
 00000000000000000000. **Crossing between junctions** (2026-12-26): 30 km/h everywhere had 0.73x (0.58 to 0.93) the strikes per crossing, AEB in half the
-   cars 0.43x, night 0.97x. Real mid-block deaths happen mostly in the dark, so the model misses something. Next: pedestrians who judge by distance and
+   cars 0.43x, night 0.97x. Real mid-block deaths happen mostly in the dark, so the model misses something. Next: ~~pedestrians who judge by distance~~ (done 2026-12-27) and
    misjudge in the dark; a city with 56 to 72 km/h arterials; `avlab.crashlog` rows that tell mid-block strikes from crosswalk ones; policies on AVBench with `mid_rate`.
 
 0000000000000000000. **Emergency braking** (2026-12-25): half a fleet with AEB that sees pedestrians in the dark had 0.46x (0.36 to 0.58) the night
@@ -209,6 +213,60 @@ Merged on 2026-12-23 with their history. Each is a row under "Features" or "What
 | `daily/2026-12-19` (PR #6), `daily/2026-12-20` | crash partners at junctions: one simulator hook, both experiments |
 
 ---
+
+## 2026-12-27 - Pedestrians who judge a gap by distance
+What changed: `Behaviour.mid_judge` sets how a pedestrian who crosses between the junctions judges an approaching car: by its arrival time (0, the default) or
+by its distance (1). `Behaviour.mid_vref` is the speed a distance judge takes for granted. Both are read only when `mid_rate` is on.
+Files: `xnet/sim.py`, `avlab/midjudge.py`, `avlab/midjudge_plot.py`, `tests/test_midjudge.py`.
+Why: people accept shorter time gaps when cars drive faster, and cross less safely
+([Tian et al. 2022](https://eprints.whiterose.ac.uk/187357), abstract). Judging by distance is one explanation. It is contested: distorted estimates of arrival time
+([Petzoldt 2014](https://redundancy.webcms.tu-dresden.de/bu/verkehr/ivs/vpsy/ressourcen/dateien/publikationen/Petzoldt-2014-authors.pdf), read as a search summary)
+and adaptation to noisy vision ([Wang et al. 2024](https://arxiv.org/abs/2402.04370), abstract) are others.
+How it works. The pedestrian wants a gap of $g$ seconds. A car at distance $d$ drives at speed $v$:
+
+```
+v_j = v + mid_judge (mid_vref - v)          # the speed they reckon with; mid_vref = 10 m/s = 36 km/h
+step out only if every approaching car has  d > 1 m + v_j g
+```
+
+A distance judge therefore leaves a time gap of about $g \, v_\text{ref} / v$. At 45 km/h that is 0.8 $g$, at 30 km/h it is 1.2 $g$.
+
+Experiment (written before the run, `results/daily/2026-12-27/predictions.md`): Oakland by day, `mid_rate` 300 per km per hour, two batches (seeds 73 and 74) of 20
+copies per arm, 480 s after a 120 s warm-up. $\mathrm{RR}$ is the strikes per crossing at 30 km/h on every street over the posted limits.
+H1: $\mathrm{RRR} = \mathrm{RR}_\text{distance} / \mathrm{RR}_\text{time} < 1$. Test: $z = \log \mathrm{RRR} / \sqrt{\sum_i 1/k_i}$ over the four strike counts
+$k_i$, two-sided $p < 0.05$. Expected RRR 0.65, power 0.93 (0.80 at RRR 0.70). Secondary, a Holm pair of exact conditional Poisson tests: S1, the limit protects distance
+judges; S2, at posted limits distance judges are struck more often than time judges.
+
+Result (`results/midjudge/midjudge.json`):
+
+| arm | strikes | crossings | per 1000 crossings | impact speed | mean traffic speed |
+|---|---|---|---|---|---|
+| judge time, posted limits | 287 | 93496 | 3.07 | 30.2 km/h | 16.5 km/h |
+| judge time, 30 km/h | 207 | 93328 | 2.22 | 23.2 km/h | 15.0 km/h |
+| judge distance, posted limits | 335 | 92218 | 3.63 | 31.5 km/h | 16.3 km/h |
+| judge distance, 30 km/h | 139 | 90964 | 1.53 | 23.5 km/h | 15.0 km/h |
+
+| test | result | met |
+|---|---|---|
+| H1, limit x way of judging | RRR 0.58 (0.45 to 0.76), p 6.9e-5 | yes |
+| S1, limit, distance judges | RR 0.42 (0.34 to 0.51), p 3.7e-19 | yes |
+| S2, distance vs time, posted limits | RR 1.18 (1.01 to 1.39), p 0.037 | yes, barely |
+| limit, time judges, descriptive | RR 0.72 (0.60 to 0.87), p 0.00037 | no claim |
+
+The experiment succeeded. The limit cut strikes by 58 % for people who judge distance and by 28 % for people who judge time. For the first group slower cars also mean
+more time to cross. The time judges repeat the result of 2026-12-26 (0.73) on new seeds. So a model whose pedestrians judge time may understate what a lower limit does.
+Limits: the direction is partly built in, because a distance judge accepts a shorter gap from a faster car by design; the size was not. It depends on
+`mid_vref`, which is a guess of 36 km/h. With a lower value the limit would help distance judges less, and they would be struck more often at every speed.
+Everyone obeyed the limit, one city, and the strike rate is far above a real one, so read the ratios only.
+
+GIF: [docs/img/midjudge.gif](img/midjudge.gif), one strike of a distance judge, replayed from the same saved state with a time judge who waits.
+Figure: [docs/img/midjudge.png](img/midjudge.png).
+
+Merge: yes. Tests: 68 passed, 2 skipped, and the health check passes again after the change. `tests/test_crn.py` compares with stored counts and fails under
+`JAX_DEFAULT_PRNG_IMPL=unsafe_rbg`, on the old `main` too; it passes with the default generator. With `mid_rate` off the lowered program of 200 steps x 16 copies
+and its counters are identical to the old ones; the time ratio, pooled over 5 pairs of 5 runs, is 0.998 (single pairs 0.97 to 1.12, noise). The numbers match the
+results file, the code is complete, no conflict with `main`.
+Next: a dose curve over `mid_vref`; the limit with partial compliance; a source for misjudged speed in the dark.
 
 ## 2026-12-26 - Pedestrians who cross between the junctions
 What changed: `Behaviour.mid_rate` adds pedestrians who cross a street away from its junctions, and `Behaviour.mid_margin` sets how tight a gap they
