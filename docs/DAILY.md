@@ -25,12 +25,16 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    does not collapse (restarts, a mixture, or a failure classifier), and city-level behaviour parameters.
 8. ~~**Sequential tests**~~ (done 2026-12-24: `avlab.seqtest`, stops a comparison of two crash rates when the counts have decided). Still open:
    a stratified version (by street or crash type), a version for paired worlds (`crn`), use in AVBench.
-9. ~~**Emergency braking in human-driven cars**~~ (done 2026-12-25: `Behaviour.p_aeb`, `Behaviour.aeb_ped`, `avlab.aeb`). Still open: missed
-   detections, a reaction delay, false alarms.
+9. ~~**Emergency braking in human-driven cars**~~ (done 2026-12-25: `Behaviour.p_aeb`, `Behaviour.aeb_ped`, `avlab.aeb`). Missed detections and a track memory done
+   2026-12-28 (`Behaviour.aeb_miss`, `aeb_miss_s`, `aeb_hold_s`, `avlab.aebmiss`). Still open: false alarms, a reaction delay (about 1 s of slack at 47 km/h, so a short one does nothing).
 10. ~~**Pedestrians away from the junctions**~~ (done 2026-12-26: `Behaviour.mid_rate`, `Behaviour.mid_margin`, `avlab.midblock`). Still open:
    ~~pedestrians who judge distance instead of time~~ (done 2026-12-27: `Behaviour.mid_judge`, `avlab.midjudge`), both halves of a two-way street in one walk, gaps misjudged in the dark, parked cars that hide them.
 
 ## What to try next (running list)
+
+0000000000000000000000. **Missed pedestrians in AEB** (2026-12-28): at the same half of frames missed, a 1 s memory cut strikes to 0.013x (0.0003 to 0.074) when
+   misses last one frame and to 0.48x (0.34 to 0.69) when they last 1 s. Next: false alarms, which a memory prolongs, against misses at a fixed detector
+   curve; a dose curve over `aeb_hold_s` and `aeb_miss_s`; the same misses on the AV's view of pedestrians.
 
 000000000000000000000. **Judging a gap by distance** (2026-12-27): a 30 km/h limit cut strikes to 0.42x (0.34 to 0.51) for pedestrians who judge distance and
    0.72x (0.60 to 0.87) for those who judge time. Next: a dose curve over `mid_vref` (25 to 50 km/h) and `mid_judge`; the same contrast where only some
@@ -41,7 +45,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    misjudge in the dark; a city with 56 to 72 km/h arterials; `avlab.crashlog` rows that tell mid-block strikes from crosswalk ones; policies on AVBench with `mid_rate`.
 
 0000000000000000000. **Emergency braking** (2026-12-25): half a fleet with AEB that sees pedestrians in the dark had 0.46x (0.36 to 0.58) the night
-   strikes of the same fleet with blind AEB. The sensor was perfect. Next: miss rate and delay dose curves with `p_dart`; AEB share against
+   strikes of the same fleet with blind AEB. The sensor was perfect. Next: ~~miss rate~~ (done 2026-12-28) and delay dose curves with `p_dart`; AEB share against
    AV share; rear-end crashes with distracted drivers.
 
 000000000000000000. **Stop when decided** (2026-12-24): `avlab.seqtest` decided a contrast after 8 of 10 minutes. Next: AVBench rows compared with it
@@ -213,6 +217,54 @@ Merged on 2026-12-23 with their history. Each is a row under "Features" or "What
 | `daily/2026-12-19` (PR #6), `daily/2026-12-20` | crash partners at junctions: one simulator hook, both experiments |
 
 ---
+
+## 2026-12-28 - Emergency braking that misses pedestrians, with a memory
+What changed: `Behaviour.aeb_miss` makes emergency braking (AEB) fail to detect a pedestrian in a share of its frames. `Behaviour.aeb_miss_s` sets how long one
+miss lasts, at the same share. `Behaviour.aeb_hold_s` gives the system a memory: a pedestrian detected within that many seconds still counts as seen. All are off by default.
+Files: `xnet/sim.py`, `avlab/aebmiss.py`, `avlab/aebmiss_plot.py`, `tests/test_aebmiss.py`; `avlab/aeb_plot.py` can now replay any two systems.
+Why: the AEB of 2026-12-25 had a perfect sensor. Detection scores count wrong frames and treat all errors alike, whatever they do to the drive
+([Philion et al. 2020](https://arxiv.org/abs/2004.08745), abstract page; [Kaul et al. 2026](https://arxiv.org/abs/2603.28029), abstract page, score a miss by the braking it demands).
+How it works. A frame is one step of 0.2 s:
+
+```
+spell k = floor(t / aeb_miss_s + phase of this car)               # aeb_miss_s = 0: one spell for good
+detected(k) = hash(car, crosswalk or street, k) >= aeb_miss       # one draw per spell, no state, no random stream touched
+seen now = detected in this frame, or in a frame at most aeb_hold_s ago (up to 5 frames)
+a pedestrian who is not seen adds nothing to the braking need, so the car lets go of the brake
+```
+
+Experiment (written before the run, `results/daily/2026-12-28/predictions.md`): Oakland at night, every human-driven car and van has AEB, `aeb_miss` 0.5, two batches
+(seeds 81 and 82) of 24 copies per arm, 600 s after a 120 s warm-up. $\lambda$ is the strikes by cars and vans per km they drive.
+H1: $\mathrm{RR} = \lambda_\text{flicker, 1 s memory} / \lambda_\text{flicker} < 1$, exact conditional Poisson test, two-sided $p < 0.05$. Power above 0.99 at RR 0.25.
+Secondary, a Holm pair: S1, never-seen against flicker, both without memory (power about 0.75 at RR 1.4); S2, a 1 s memory for misses that last 1 s.
+
+Result (`results/aebmiss/aebmiss.json`):
+
+| arm | strikes | per 1000 km |
+|---|---|---|
+| no AEB | 248 | 4.57 |
+| half of the pedestrians are never seen | 95 | 1.71 |
+| misses last 1 s | 101 | 1.82 |
+| misses last one frame (flicker) | 77 | 1.39 |
+| misses last 1 s, 1 s memory | 49 | 0.88 |
+| flicker, 1 s memory | 1 | 0.02 |
+| never misses | 1 | 0.02 |
+
+| test | result | met |
+|---|---|---|
+| H1, memory, flicker | RR 0.013 (0.0003 to 0.074), p 1.8e-22 | yes |
+| S1, never-seen vs flicker, no memory | RR 1.23 (0.90 to 1.69), p 0.17 | no difference shown |
+| S2, memory, 1 s misses | RR 0.48 (0.34 to 0.69), p 1.9e-5 | yes |
+
+The experiment succeeded. Five of the arms miss the same half of the frames, yet strikes run from 1 to 101. Without a memory, flicker was not shown to be safer than never seeing
+half of the pedestrians, because the car lets go of the brake in every missed frame. With a 1 s memory it did as well as a sensor that never misses. The same memory only
+halved the strikes when misses last 1 s, and it cannot help a pedestrian who is never detected. So the length of a miss has to be reported next to the share of missed frames.
+Limits: the direction of H1 is partly built in, since six independent frames all miss with probability $0.5^6 = 0.016$. The memory may also count a detection from just before the
+pedestrian stepped out. A miss share of 0.5 is a guess, real AEB systems already track objects, and false alarms, which a memory would prolong, are not modelled.
+GIF: [docs/img/aebmiss.gif](img/aebmiss.gif), one strike of a flickering system, replayed from the same saved state with a memory. Figure: [docs/img/aebmiss.png](img/aebmiss.png).
+Merge: yes. Tests: 62 passed, 1 skipped, and the health check passes again after the change. With the new settings off the lowered program of one step is identical to the old one, with AEB
+off and on, and the counters of 16 copies are equal; the time ratio, pooled over 2 pairs of 5 runs, is 0.98. The numbers match the results file, the code is complete, no conflict with `main`.
+Next: false alarms and how much a memory prolongs them; a dose curve over `aeb_hold_s`; the same misses on the AV's view of pedestrians.
 
 ## 2026-12-27 - Pedestrians who judge a gap by distance
 What changed: `Behaviour.mid_judge` sets how a pedestrian who crosses between the junctions judges an approaching car: by its arrival time (0, the default) or

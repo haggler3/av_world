@@ -63,10 +63,11 @@ def figure(out="docs/img/aeb.png"):
     print("wrote", out)
 
 
-def fork(seed=52, copies=8, chunk_s=10.0, max_s=400.0, before=3.0, after=4.0, base=None, hit_key="ped_hit"):
+def fork(seed=52, copies=8, chunk_s=10.0, max_s=400.0, before=3.0, after=4.0, base=None, hit_key="ped_hit", share=None, arms=None):
     """Find a strike by a car in the AEB half in a city without AEB, go back to `before` seconds earlier and replay the same
     state and random key twice: without and with emergency braking. `base`: Behaviour overrides of the city (default: night);
-    `hit_key`: which strikes count ("mid_hit": those between the junctions). Returns (net, geo, info, slot, {name: states})."""
+    `hit_key`: which strikes count ("mid_hit": those between the junctions). `arms`: {"without": overrides, "with": overrides}
+    compares two other systems the same way; the strikes come from the "without" city, by cars in the AEB draw at `share`. Returns (net, geo, info, slot, {name: states})."""
     import jax
     import jax.numpy as jnp
     from avlab.aeb import RANGE, SHARE, SIGHT
@@ -76,16 +77,18 @@ def fork(seed=52, copies=8, chunk_s=10.0, max_s=400.0, before=3.0, after=4.0, ba
     net, geo, info = NW.build("oakland")
     J, nh = X.to_jnp(net), jnp.asarray(net["nh"])
     base = dict(sight_ped=SIGHT) if base is None else base
-    off = C.calibrated(**base)
+    share = SHARE if share is None else share
+    arms = {"without": {}, "with": dict(p_aeb=SHARE, aeb_ped=RANGE)} if arms is None else arms
+    off = C.calibrated(**base, **arms["without"])
     st = jax.vmap(X.reset, in_axes=(0, None, None))(jax.random.split(jax.random.PRNGKey(seed), copies), J, 1024)
 
     def one(s):
         o, d = X.step(s, J, off, nh, diag=True)
-        hit = d[hit_key] & X.aeb_equipped(s.uid, s.kind, s.av, SHARE) & (s.v > 8.0)
+        hit = d[hit_key] & X.aeb_equipped(s.uid, s.kind, s.av, share) & (s.v > 8.0)
         return o, jnp.where(hit.any(), jnp.argmax(hit), -1)
     chunk = jax.jit(lambda s: jax.lax.scan(lambda q, _: jax.vmap(one)(q), s, None, length=int(round(chunk_s / X.DT))))
     single = {n: jax.jit(lambda s, b=b: X.step(s, J, b, nh)) for n, b in
-              (("without", off), ("with", C.calibrated(p_aeb=SHARE, aeb_ped=RANGE, **base)))}
+              (("without", off), ("with", C.calibrated(**base, **arms["with"])))}
     prev = None
     for _ in range(int(max_s / chunk_s)):
         nxt, who = chunk(st)
@@ -109,7 +112,8 @@ def fork(seed=52, copies=8, chunk_s=10.0, max_s=400.0, before=3.0, after=4.0, ba
 
 
 def gif(out="docs/img/aeb.gif", r=25.0, hold=10, title="The same seven seconds twice: a night-time strike, replayed with emergency braking",
-        sub="Oakland at night; both replays start from the same saved state and random key; the driver sees pedestrians within 30 m", **fork_kw):
+        sub="Oakland at night; both replays start from the same saved state and random key; the driver sees pedestrians within 30 m",
+        names=("without AEB", "with AEB"), **fork_kw):
     from matplotlib.animation import FuncAnimation, PillowWriter
     from xnet import render as RD
     from xnet import sim as X
@@ -140,7 +144,7 @@ def gif(out="docs/img/aeb.gif", r=25.0, hold=10, title="The same seven seconds t
             x, y, _ = tr.pose(s.trk[[slot]], s.s[[slot]], s.length[[slot]])
             struck = s.wreck_t[slot] > 0
             arts.append(ax.scatter(x, y, s=700, facecolors="none", edgecolors="#ff7b72" if struck else COL["seeing"], lw=2.2, zorder=11))
-            ax.set_title(f"{'without' if n == 'without' else 'with'} AEB: {'struck a pedestrian' if struck else f'{3.6 * s.v[slot]:.0f} km/h'}",
+            ax.set_title(f"{names[n == 'with']}: {'struck a pedestrian' if struck else f'{3.6 * s.v[slot]:.0f} km/h'}",
                          color="#ff7b72" if struck else (FG if n == "without" else COL["seeing"]), fontsize=12, weight="bold")
         return []
 

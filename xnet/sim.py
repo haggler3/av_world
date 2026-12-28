@@ -128,6 +128,13 @@ class Behaviour(NamedTuple):
     # (0 = never, a system that is blind to pedestrians in the dark). Buses, bicycles and AVs do not carry it.
     p_aeb: float = 0.0
     aeb_ped: float = 40.0
+    # missed pedestrians (0 = off, read only with p_aeb > 0): in each spell of aeb_miss_s seconds an equipped car fails to detect
+    # a given crosswalk's (or street's) pedestrian with probability aeb_miss. The share of missed frames is aeb_miss whatever the spell;
+    # aeb_miss_s = 0: one draw for the whole trip. While it misses it lets go of the brake, unless it remembers: a pedestrian
+    # detected within the last aeb_hold_s seconds (at most AEB["hold_max"] steps) still counts as seen. See aeb_sees.
+    aeb_miss: float = 0.0
+    aeb_miss_s: float = 0.0
+    aeb_hold_s: float = 0.0
     # pedestrians who cross away from the junctions (0 = off): attempts per km of link per hour, at a uniform place along the
     # middle 60 % of links of at least MID["min_len"] metres. The pedestrian walks from the kerb to the centre line (a two-way street is
     # two links, crossed one at a time) and steps out only if every car that is coming needs longer than the crossing time plus
@@ -191,7 +198,7 @@ SHIELD = "idm"  # the AV safety filter (read at trace time, like R): "idm" envel
 #                 function (every AV), "off" (the raw policy)
 CBF = dict(alpha=1.0, tau=0.5, d0=2.0, b=6.0, alpha_v=1.5, margin=1.5, a_go=1.6)  # barrier gains and assumptions
 
-AEB = dict(a_on=5.0, a_off=1.0, range=60.0, d0=0.5)  # emergency braking starts when avoiding contact d0 [m] short needs more than a_on
+AEB = dict(a_on=5.0, a_off=1.0, range=60.0, d0=0.5, hold_max=5)  # emergency braking starts when avoiding contact d0 [m] short needs more than a_on
 #             [m/s^2], and goes on until it needs less than a_off; range [m]: how far it sees vehicles
 
 
@@ -400,6 +407,24 @@ def aeb_equipped(uid, kind, av, p):
     """Which vehicles carry emergency braking (Behaviour.p_aeb): human-driven cars and vans, by a hash of the vehicle's id, so a
     vehicle that has it at share p has it at every larger share."""
     return ~av & ((kind == CAR) | (kind == VAN)) & (hash_uniform(jnp.uint32(0xAEB), uid, 80) < p)
+
+
+def aeb_sees(uid, target, t, p, spell, hold=0.0):
+    """Does the emergency braking of vehicle uid detect the pedestrian at `target` (a crosswalk or link id) at time t? False with
+    probability p, drawn once per (vehicle, target, spell of `spell` seconds); spell 0 = once for good. Spells start at a random
+    phase per vehicle. With hold > 0 a detection up to `hold` seconds ago counts too. Draws come from a hash, so they cost no State
+    field and touch no random stream."""
+    phase = hash_uniform(jnp.uint32(0xAEB), uid, 81)
+    place = target.astype(jnp.uint32) * jnp.uint32(0x9E3779B1)
+
+    def now(t):
+        k = jnp.where(spell > 0, jnp.floor(jnp.maximum(t, 0.0) / jnp.maximum(spell, 1e-3) + phase), 0.0).astype(jnp.uint32)
+        return hash_uniform(_mix(_mix(k + jnp.uint32(0xAEB1)) ^ place), uid, 82) >= p
+    seen = now(t)
+    if not known_off(hold):
+        for j in range(1, AEB["hold_max"] + 1):
+            seen = seen | ((j * DT <= hold + 1e-4) & now(t - j * DT))
+    return seen
 
 
 def signal_state(net, t):
@@ -813,12 +838,18 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
         v_l = jnp.where(lead_any >= 0, st.v[jnp.maximum(lead_any, 0)], 0.0)
         need = jnp.where(gap_lead < AEB["range"], jnp.maximum(st.v - v_l, 0.0) ** 2 / (2.0 * jnp.maximum(gap_lead - AEB["d0"], 0.1)), 0.0)
         leg_x = net["link_leg_out"][net["mov_out"][mbox]]
+        no_miss = known_off(beh.aeb_miss)
         for d_p, leg_p, ok_p in ((dist, leg_in, on_link & (mv >= 0)), (d_out, leg_out, on_link & (mv >= 0) & enter), (dist, leg_x, in_box),
                                  (d2, legB, in_box | (on_link & (mv >= 0) & enter))):
             busy = ok_p & (leg_p >= 0) & ped_on[jnp.maximum(leg_p, 0)] & (d_p <= beh.aeb_ped)
+            if not no_miss:
+                busy = busy & aeb_sees(st.uid, leg_p, st.t, beh.aeb_miss, beh.aeb_miss_s, beh.aeb_hold_s)
             need = jnp.maximum(need, jnp.where(busy, st.v ** 2 / (2.0 * jnp.maximum(d_p - AEB["d0"], 0.1)), 0.0))
         if not mid_off:
-            need = jnp.maximum(need, jnp.where(d_mid <= beh.aeb_ped, st.v ** 2 / (2.0 * jnp.maximum(d_mid - AEB["d0"], 0.1)), 0.0))
+            see_m = d_mid <= beh.aeb_ped
+            if not no_miss:
+                see_m = see_m & aeb_sees(st.uid, G + l_mid, st.t, beh.aeb_miss, beh.aeb_miss_s, beh.aeb_hold_s)
+            need = jnp.maximum(need, jnp.where(see_m, st.v ** 2 / (2.0 * jnp.maximum(d_mid - AEB["d0"], 0.1)), 0.0))
         braking = st.acc < -AEB["a_on"]  # already in emergency braking: keep on until a_off
         aeb_on = aeb_equipped(st.uid, st.kind, st.av, beh.p_aeb) & alive & ~halted & (st.v > 0.5) & \
             (need > jnp.where(braking, AEB["a_off"], AEB["a_on"]))
