@@ -1,0 +1,154 @@
+{
+ "rows": {
+  "raw_false": {
+   "copies": 64,
+   "without": {
+    "veh_m": 36303979.35546875,
+    "strikes": 162.0,
+    "strike_speed": 1517.780239224434,
+    "rear_striker": 14.0,
+    "rear_struck": 10.0,
+    "activations": 0.0,
+    "alarms": 0.0
+   },
+   "with": {
+    "veh_m": 37196672.109375,
+    "strikes": 46.0,
+    "strike_speed": 462.27790945768356,
+    "rear_striker": 8.0,
+    "rear_struck": 8.0,
+    "activations": 267382.0,
+    "alarms": 265807.0
+   },
+   "rear": 26,
+   "rear_closing_kmh": 8.157808157113882,
+   "strikes": 208,
+   "crashes": 241,
+   "speed_kmh": 15.25500309800058,
+   "struck_var_over_mean": 0.8888888888888888
+  },
+  "mem_false": {
+   "copies": 64,
+   "without": {
+    "veh_m": 35786204.322265625,
+    "strikes": 145.0,
+    "strike_speed": 1305.7940642088652,
+    "rear_striker": 31.0,
+    "rear_struck": 14.0,
+    "activations": 0.0,
+    "alarms": 0.0
+   },
+   "with": {
+    "veh_m": 35571402.60546875,
+    "strikes": 1.0,
+    "strike_speed": 6.445141792297363,
+    "rear_striker": 8.0,
+    "rear_struck": 72.0,
+    "activations": 448247.0,
+    "alarms": 283816.0
+   },
+   "rear": 89,
+   "rear_closing_kmh": 11.688289067986307,
+   "strikes": 146,
+   "crashes": 244,
+   "speed_kmh": 14.44052141495092,
+   "struck_var_over_mean": 0.9735449735449736
+  },
+  "mem_false_instant": {
+   "copies": 64,
+   "without": {
+    "veh_m": 35365696.509765625,
+    "strikes": 131.0,
+    "strike_speed": 1287.319246172905,
+    "rear_striker": 6.0,
+    "rear_struck": 5.0,
+    "activations": 0.0,
+    "alarms": 0.0
+   },
+   "with": {
+    "veh_m": 35770345.146484375,
+    "strikes": 2.0,
+    "strike_speed": 11.419750213623047,
+    "rear_striker": 9.0,
+    "rear_struck": 6.0,
+    "activations": 444361.0,
+    "alarms": 284688.0
+   },
+   "rear": 15,
+   "rear_closing_kmh": 8.520951232910157,
+   "strikes": 133,
+   "crashes": 156,
+   "speed_kmh": 14.577596857895362,
+   "struck_var_over_mean": 0.9206349206349206
+  }
+ },
+ "tests": {
+  "H1_struck_mem_false_vs_raw_false": {
+   "RR": 9.411213066220432,
+   "lo": 4.529388920226443,
+   "hi": 22.628026746927763,
+   "p": 7.486783125234657e-15,
+   "k": [
+    72,
+    8
+   ]
+  },
+  "S1_struck_mem_false_vs_instant": {
+   "RR": 12.067113195357116,
+   "lo": 5.281469583773932,
+   "hi": 33.968475292997056,
+   "p": 8.591020887050969e-16,
+   "k": [
+    72,
+    6
+   ],
+   "holm_reject": true
+  },
+  "S2_strikes_mem_false_vs_raw_false": {
+   "RR": 0.022732398710677375,
+   "lo": 0.0005634408331851507,
+   "hi": 0.1331336955729767,
+   "p": 1.0452269621210285e-12,
+   "k": [
+    1,
+    46
+   ],
+   "holm_reject": true
+  },
+  "break_even": {
+   "alarms_per_1000km": 5405.275815042551,
+   "lo": 3547.634709748077,
+   "hi": 8218.432162850415,
+   "extra_rear_per_1000_alarms": 0.22358846108618857,
+   "strikes_prevented_per_1000km": 1.2085573012317574
+  },
+  "H1_met": true
+ },
+ "seeds": [
+  91,
+  92
+ ],
+ "seconds": 600.0,
+ "miss": 0.5,
+ "share": 0.5,
+ "rate_per_hour": 180.0,
+ "aeb_ped": 40.0,
+ "sight_ped": 30.0,
+ "arms": {
+  "raw_false": [
+   0.0,
+   180.0,
+   1.0
+  ],
+  "mem_false": [
+   1.0,
+   180.0,
+   1.0
+  ],
+  "mem_false_instant": [
+   1.0,
+   180.0,
+   0.0
+  ]
+ }
+}

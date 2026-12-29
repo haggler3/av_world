@@ -27,7 +27,7 @@ from avlab.fog import holm, poisson_test
 SIGHT, SHARE, RANGE = 30.0, 0.5, 40.0
 ARMS = {"none": (0.0, 0.0), "blind": (SHARE, 0.0), "seeing": (SHARE, RANGE)}
 # per-copy counters by group: 0 = without AEB, 1 = with AEB, 2 = other vehicles (buses, bicycles)
-COLS = ("veh_m", "strikes", "strike_speed", "rear_striker", "rear_struck", "activations")
+COLS = ("veh_m", "strikes", "strike_speed", "rear_striker", "rear_struck", "activations", "alarms")  # alarms: false ones (Behaviour.aeb_false)
 
 
 def simulate(behs, seed, seconds, warm_s=120.0, area="oakland", n_slots=1024, share=SHARE):
@@ -49,7 +49,8 @@ def simulate(behs, seed, seconds, warm_s=120.0, area="oakland", n_slots=1024, sh
         g = jnp.where(car, X.aeb_equipped(s.uid, s.kind, s.av, share).astype(jnp.int32), 2)
         rear = d["rear"] & (d["lead"] >= 0)
         struck = jnp.zeros(n_slots, bool).at[jnp.where(rear, d["lead"], n_slots)].set(True, mode="drop")
-        x = jnp.stack([s.v * X.DT * s.alive, d["ped_hit"], jnp.where(d["ped_hit"], s.v, 0.0), rear, struck, d["aeb"] & ~was], 1)
+        alarm = X.aeb_equipped(s.uid, s.kind, s.av, b.p_aeb) & s.alive & (s.v > 0.5) & X.aeb_false_alarm(s.uid, s.t, b.aeb_false)
+        x = jnp.stack([s.v * X.DT * s.alive, d["ped_hit"], jnp.where(d["ped_hit"], s.v, 0.0), rear, struck, d["aeb"] & ~was, alarm], 1)
         return o, d["aeb"], jnp.zeros((3, len(COLS))).at[g].add(x.astype(jnp.float32))
 
     @jax.jit

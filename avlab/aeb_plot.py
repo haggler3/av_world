@@ -63,11 +63,12 @@ def figure(out="docs/img/aeb.png"):
     print("wrote", out)
 
 
-def fork(seed=52, copies=8, chunk_s=10.0, max_s=400.0, before=3.0, after=4.0, base=None, hit_key="ped_hit", share=None, arms=None):
+def fork(seed=52, copies=8, chunk_s=10.0, max_s=400.0, before=3.0, after=4.0, base=None, hit_key="ped_hit", share=None, arms=None, hit_fn=None):
     """Find a strike by a car in the AEB half in a city without AEB, go back to `before` seconds earlier and replay the same
     state and random key twice: without and with emergency braking. `base`: Behaviour overrides of the city (default: night);
     `hit_key`: which strikes count ("mid_hit": those between the junctions). `arms`: {"without": overrides, "with": overrides}
-    compares two other systems the same way; the strikes come from the "without" city, by cars in the AEB draw at `share`. Returns (net, geo, info, slot, {name: states})."""
+    compares two other systems the same way; the strikes come from the "without" city, by cars in the AEB draw at `share`.
+    `hit_fn(state, diag)` -> [slots] bool replaces that rule for which events count. Returns (net, geo, info, slot, {name: states})."""
     import jax
     import jax.numpy as jnp
     from avlab.aeb import RANGE, SHARE, SIGHT
@@ -84,7 +85,7 @@ def fork(seed=52, copies=8, chunk_s=10.0, max_s=400.0, before=3.0, after=4.0, ba
 
     def one(s):
         o, d = X.step(s, J, off, nh, diag=True)
-        hit = d[hit_key] & X.aeb_equipped(s.uid, s.kind, s.av, share) & (s.v > 8.0)
+        hit = d[hit_key] & X.aeb_equipped(s.uid, s.kind, s.av, share) & (s.v > 8.0) if hit_fn is None else hit_fn(s, d)
         return o, jnp.where(hit.any(), jnp.argmax(hit), -1)
     chunk = jax.jit(lambda s: jax.lax.scan(lambda q, _: jax.vmap(one)(q), s, None, length=int(round(chunk_s / X.DT))))
     single = {n: jax.jit(lambda s, b=b: X.step(s, J, b, nh)) for n, b in
