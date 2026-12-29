@@ -26,14 +26,21 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 8. ~~**Sequential tests**~~ (done 2026-12-24: `avlab.seqtest`, stops a comparison of two crash rates when the counts have decided). Still open:
    a stratified version (by street or crash type), a version for paired worlds (`crn`), use in AVBench.
 9. ~~**Emergency braking in human-driven cars**~~ (done 2026-12-25: `Behaviour.p_aeb`, `Behaviour.aeb_ped`, `avlab.aeb`). Missed detections and a track memory done
-   2026-12-28 (`Behaviour.aeb_miss`, `aeb_miss_s`, `aeb_hold_s`, `avlab.aebmiss`). Still open: false alarms, a reaction delay (about 1 s of slack at 47 km/h, so a short one does nothing).
+   2026-12-28 (`Behaviour.aeb_miss`, `aeb_miss_s`, `aeb_hold_s`, `avlab.aebmiss`). ~~False alarms~~ done 2026-12-29 (`Behaviour.aeb_false`, `avlab.aebfalse`). Still open: detections confirmed in m of n frames, a reaction delay (about 1 s of slack at 47 km/h, so a short one does nothing).
 10. ~~**Pedestrians away from the junctions**~~ (done 2026-12-26: `Behaviour.mid_rate`, `Behaviour.mid_margin`, `avlab.midblock`). Still open:
    ~~pedestrians who judge distance instead of time~~ (done 2026-12-27: `Behaviour.mid_judge`, `avlab.midjudge`), both halves of a two-way street in one walk, gaps misjudged in the dark, parked cars that hide them.
 
+11. **A reaction time for human followers** (added 2026-12-29: `Behaviour.react_lead`, default off; only hard braking of the leader has to be noticed). Still open: rear-end
+   calibration with it on, the earlier rear-end results rerun with it (AV share, fog, friction), a reaction time to lane changes.
+
 ## What to try next (running list)
 
+00000000000000000000000. **False alarms and the driver behind** (2026-12-29): a 1 s memory in AEB made false alarms 9.4x (4.5 to 22.6) as likely per km to end in a rear-end crash, and only
+   because followers now need time to react (`Behaviour.react_lead`). Next: confirm a detection in m of n frames before braking; calibrate rear-end crashes with `react_lead` on;
+   phantom braking of AVs (`p_ghost`) with human followers who need time.
+
 0000000000000000000000. **Missed pedestrians in AEB** (2026-12-28): at the same half of frames missed, a 1 s memory cut strikes to 0.013x (0.0003 to 0.074) when
-   misses last one frame and to 0.48x (0.34 to 0.69) when they last 1 s. Next: false alarms, which a memory prolongs, against misses at a fixed detector
+   misses last one frame and to 0.48x (0.34 to 0.69) when they last 1 s. Next: ~~false alarms, which a memory prolongs~~ (done 2026-12-29), against misses at a fixed detector
    curve; a dose curve over `aeb_hold_s` and `aeb_miss_s`; the same misses on the AV's view of pedestrians.
 
 000000000000000000000. **Judging a gap by distance** (2026-12-27): a 30 km/h limit cut strikes to 0.42x (0.34 to 0.51) for pedestrians who judge distance and
@@ -217,6 +224,56 @@ Merged on 2026-12-23 with their history. Each is a row under "Features" or "What
 | `daily/2026-12-19` (PR #6), `daily/2026-12-20` | crash partners at junctions: one simulator hook, both experiments |
 
 ---
+
+## 2026-12-29 - A reaction time to a braking leader, and false alarms
+What changed: `Behaviour.react_lead` gives human drivers a reaction time when the vehicle ahead brakes hard. `Behaviour.aeb_false` gives emergency braking (AEB) false
+alarms, a set number per hour of driving, and the memory `aeb_hold_s` prolongs them. Both are off by default. Files: `xnet/sim.py`, `avlab/aebfalse.py`,
+`avlab/aebfalse_plot.py`, `tests/test_aebfalse.py`; `avlab/aeb.py` counts false alarms, and `fork` in `avlab/aeb_plot.py` can replay any kind of event.
+Why: yesterday's memory repairs missed pedestrians, and it must also keep a false detection alive. [Kaul et al. 2026](https://arxiv.org/abs/2603.28029) (abstract page) score
+missed objects by the braking they demand and phantom ones by the speed they take away. The first pilots gave one rear-end crash in about 26,000 false alarms held for 1 s, because every simulated
+follower saw the leader's new speed one step (0.2 s) later. People need about 1.25 s for unexpected brake lights ([Green 2000](https://www.informahealthcare.com/doi/abs/10.1207/STHF0203_1),
+read as a search summary). Reaction times in this car-following model are not new ([Treiber et al. 2006](https://arxiv.org/abs/cond-mat/0404736), read as a search summary).
+How it works. $r$ is the driver's own reaction time (0.7 to 1.5 s, drawn per driver, already in the simulator):
+
+```
+the clock t_b of a vehicle starts when it brakes harder than 3 m/s^2 at more than 1 m/s; v_b = its speed then
+d_b = sum of (v_b - v) DT since then                                   # the ground it lost by braking
+a human follower with t_b < react_lead * r uses (gap + d_b, v_b)       # the leader as if it had not braked
+                 afterwards uses (gap, v)                              # AVs and AEB always do
+false alarm: each step starts one with probability aeb_false * DT / 3600; it brakes as hard as the road allows,
+             for one step (0.2 s), or for aeb_hold_s longer with a memory
+```
+
+The clock runs from the start of the braking even if the braking is short, so a tap is noticed as late as a long brake.
+
+Experiment (written before the run, `results/daily/2026-12-29/predictions.md`): Oakland at night, half of the human-driven cars and vans have AEB that misses half of its frames, 180 false alarms
+per hour of driving, two batches (seeds 91 and 92) of 32 copies per arm, 600 s after a 120 s warm-up. $\lambda$ is the rear-end crashes in which a car with AEB is struck, per km those cars drive.
+H1: $\mathrm{RR} = \lambda_\text{1 s memory} / \lambda_\text{no memory} > 1$, exact conditional Poisson test, two-sided $p < 0.05$. Expected RR 2.5, power about 0.9.
+Secondary, a Holm pair: S1, the memory arm with against without a reaction time; S2, pedestrian strikes by cars with AEB, memory against none.
+
+Result (`results/aebfalse/aebfalse.json`), cars with AEB only:
+
+| arm | false alarms | struck from behind | per 10,000 alarms | pedestrian strikes |
+|---|---|---|---|---|
+| no memory, reaction time | 265,807 | 8 | 0.3 | 46 |
+| 1 s memory, reaction time | 283,816 | 72 | 2.5 | 1 |
+| 1 s memory, followers react at once | 284,688 | 6 | 0.2 | 2 |
+
+| test | result | met |
+|---|---|---|
+| H1, memory, crashes per km | RR 9.4 (4.5 to 22.6), p 7.5e-15 | yes |
+| S1, reaction time, crashes per km | RR 12.1 (5.3 to 34.0), p 8.6e-16 | yes |
+| S2, memory, strikes per km | RR 0.023 (0.0006 to 0.13), p 1.0e-12 | yes |
+
+The experiment succeeded. A false alarm that lasts 0.2 s almost never ends in a crash, one that lasts 1.2 s does so about once in 4,000 times. The effect was larger than the pilots suggested (2.5).
+With the simulator's old followers it would have been missed. The memory still prevents strikes. If crashes grow in proportion to alarms, it adds as many rear-end crashes as it prevents strikes at 5,405 false
+alarms per 1000 km (3,548 to 8,218), about one every 185 m. The test ran above that rate, at 7,979 per 1000 km, and there the memory added more crashes than it prevented.
+Limits: the direction of H1 is partly built in and that of S1 fully, the sizes are not. The alarm rate is far above any real system, and the break-even counts a rear-end crash (mean closing speed 11.7 km/h) and a pedestrian strike as equal.
+Only braking harder than 3 m/s^2 has to be noticed, and the size depends on the headways of the model. Default results still use followers without a reaction time.
+GIF: [docs/img/aebfalse.gif](img/aebfalse.gif), one crash replayed from the same saved state without the memory. Figure: [docs/img/aebfalse.png](img/aebfalse.png).
+Merge: yes. Tests: 80 passed, 1 skipped, and the health check passes again after the change. With the new settings off the counters of 16 copies are
+equal to those of the old code; the time ratio, pooled over 3 pairs of 5 runs, is 1.025. The numbers match the results file, the code is complete, no conflict with `main`.
+Next: detections that must be confirmed in $m$ of $n$ frames, against the memory; rear-end calibration with `react_lead` on; the same reaction time behind an AV that brakes for a phantom (`p_ghost`).
 
 ## 2026-12-28 - Emergency braking that misses pedestrians, with a memory
 What changed: `Behaviour.aeb_miss` makes emergency braking (AEB) fail to detect a pedestrian in a share of its frames. `Behaviour.aeb_miss_s` sets how long one
