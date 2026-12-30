@@ -1,0 +1,231 @@
+{
+ "rows": {
+  "raw": {
+   "copies": 32,
+   "without": {
+    "veh_m": 18225347.701171875,
+    "strikes": 70.0,
+    "strike_speed": 658.191712975502,
+    "rear_striker": 14.0,
+    "rear_struck": 8.0,
+    "activations": 0.0,
+    "alarms": 0.0
+   },
+   "with": {
+    "veh_m": 18542227.05859375,
+    "strikes": 21.0,
+    "strike_speed": 160.92699491977692,
+    "rear_striker": 2.0,
+    "rear_struck": 10.0,
+    "activations": 133012.0,
+    "alarms": 132099.0
+   },
+   "crashes": 114,
+   "speed_kmh": 15.358546877025466,
+   "both_var_over_mean": 1.097814776274714
+  },
+  "mem": {
+   "copies": 32,
+   "without": {
+    "veh_m": 17849422.08203125,
+    "strikes": 71.0,
+    "strike_speed": 614.7065984457731,
+    "rear_striker": 13.0,
+    "rear_struck": 4.0,
+    "activations": 0.0,
+    "alarms": 0.0
+   },
+   "with": {
+    "veh_m": 17813223.294921875,
+    "strikes": 0.0,
+    "strike_speed": 0.0,
+    "rear_striker": 3.0,
+    "rear_struck": 30.0,
+    "activations": 224312.0,
+    "alarms": 142355.0
+   },
+   "crashes": 115,
+   "speed_kmh": 14.567331082774063,
+   "both_var_over_mean": 0.7526881720430108
+  },
+  "conf_mem": {
+   "copies": 32,
+   "without": {
+    "veh_m": 18322020.94921875,
+    "strikes": 76.0,
+    "strike_speed": 704.9672266244888,
+    "rear_striker": 16.0,
+    "rear_struck": 11.0,
+    "activations": 0.0,
+    "alarms": 0.0
+   },
+   "with": {
+    "veh_m": 18692878.298828125,
+    "strikes": 5.0,
+    "strike_speed": 43.103697776794434,
+    "rear_striker": 5.0,
+    "rear_struck": 8.0,
+    "activations": 6373.0,
+    "alarms": 131742.0
+   },
+   "crashes": 109,
+   "speed_kmh": 15.459758082100373,
+   "both_var_over_mean": 0.7717121588089331
+  },
+  "mem_long": {
+   "copies": 32,
+   "without": {
+    "veh_m": 17317427.919921875,
+    "strikes": 75.0,
+    "strike_speed": 667.5001401603222,
+    "rear_striker": 39.0,
+    "rear_struck": 7.0,
+    "activations": 0.0,
+    "alarms": 0.0
+   },
+   "with": {
+    "veh_m": 17341767.80078125,
+    "strikes": 0.0,
+    "strike_speed": 0.0,
+    "rear_striker": 16.0,
+    "rear_struck": 68.0,
+    "activations": 402101.0,
+    "alarms": 140652.0
+   },
+   "crashes": 159,
+   "speed_kmh": 14.094561928772848,
+   "both_var_over_mean": 1.4193548387096775
+  },
+  "conf_mem_long": {
+   "copies": 32,
+   "without": {
+    "veh_m": 17237978.568359375,
+    "strikes": 74.0,
+    "strike_speed": 771.5551134943962,
+    "rear_striker": 31.0,
+    "rear_struck": 7.0,
+    "activations": 0.0,
+    "alarms": 0.0
+   },
+   "with": {
+    "veh_m": 17339558.966796875,
+    "strikes": 7.0,
+    "strike_speed": 61.77746343612671,
+    "rear_striker": 9.0,
+    "rear_struck": 44.0,
+    "activations": 399388.0,
+    "alarms": 139831.0
+   },
+   "crashes": 138,
+   "speed_kmh": 14.011798247861059,
+   "both_var_over_mean": 0.8444022770398482
+  }
+ },
+ "tests": {
+  "H1_both_conf_mem_vs_raw": {
+   "RR": 0.4159751384013595,
+   "lo": 0.19978577291014873,
+   "hi": 0.8182422482683505,
+   "p": 0.006412492286958765,
+   "k": [
+    13,
+    31
+   ]
+  },
+  "S1_struck_conf_mem_vs_mem": {
+   "RR": 0.254117787678724,
+   "lo": 0.10066252308517651,
+   "hi": 0.567358059059868,
+   "p": 0.0002391091363999784,
+   "k": [
+    8,
+    30
+   ],
+   "holm_reject": true
+  },
+  "S2_struck_conf_mem_long_vs_conf_mem": {
+   "RR": 5.929264454789466,
+   "lo": 2.761002951514539,
+   "hi": 14.582324848894363,
+   "p": 7.222237322168737e-08,
+   "k": [
+    44,
+    8
+   ],
+   "holm_reject": true
+  },
+  "both_conf_mem_vs_mem": {
+   "RR": 0.41294140497792653,
+   "lo": 0.19771086981339014,
+   "hi": 0.8158704558665356,
+   "p": 0.008698207915346222,
+   "k": [
+    13,
+    30
+   ]
+  },
+  "strikes_conf_mem_vs_mem": {
+   "RR": Infinity,
+   "lo": 0.8732337119529193,
+   "hi": Infinity,
+   "p": 0.06286299439446288,
+   "k": [
+    5,
+    0
+   ]
+  },
+  "both_conf_mem_long_vs_mem_long": {
+   "RR": 0.7500955402321047,
+   "lo": 0.5112468588356827,
+   "hi": 1.0944576371394161,
+   "p": 0.14213212430357447,
+   "k": [
+    51,
+    68
+   ]
+  },
+  "H1_met": true
+ },
+ "seeds": [
+  101,
+  102
+ ],
+ "seconds": 600.0,
+ "miss": 0.5,
+ "share": 0.5,
+ "rate_per_hour": 180.0,
+ "aeb_ped": 40.0,
+ "sight_ped": 30.0,
+ "arms": {
+  "raw": [
+   1.0,
+   1.0,
+   0.0,
+   0.0
+  ],
+  "mem": [
+   1.0,
+   1.0,
+   1.0,
+   0.0
+  ],
+  "conf_mem": [
+   2.0,
+   3.0,
+   1.0,
+   0.0
+  ],
+  "mem_long": [
+   1.0,
+   1.0,
+   1.0,
+   1.0
+  ],
+  "conf_mem_long": [
+   2.0,
+   3.0,
+   1.0,
+   1.0
+  ]
+ }
+}

@@ -26,7 +26,7 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 8. ~~**Sequential tests**~~ (done 2026-12-24: `avlab.seqtest`, stops a comparison of two crash rates when the counts have decided). Still open:
    a stratified version (by street or crash type), a version for paired worlds (`crn`), use in AVBench.
 9. ~~**Emergency braking in human-driven cars**~~ (done 2026-12-25: `Behaviour.p_aeb`, `Behaviour.aeb_ped`, `avlab.aeb`). Missed detections and a track memory done
-   2026-12-28 (`Behaviour.aeb_miss`, `aeb_miss_s`, `aeb_hold_s`, `avlab.aebmiss`). ~~False alarms~~ done 2026-12-29 (`Behaviour.aeb_false`, `avlab.aebfalse`). Still open: detections confirmed in m of n frames, a reaction delay (about 1 s of slack at 47 km/h, so a short one does nothing).
+   2026-12-28 (`Behaviour.aeb_miss`, `aeb_miss_s`, `aeb_hold_s`, `avlab.aebmiss`). ~~False alarms~~ done 2026-12-29 (`Behaviour.aeb_false`, `avlab.aebfalse`). Confirmation in m of n steps and false detections that last done 2026-12-30 (`Behaviour.aeb_confirm`, `aeb_window`, `aeb_false_s`, `avlab.aebconfirm`). Still open: false detections tied to a place, a reaction delay (about 1 s of slack at 47 km/h, so a short one does nothing).
 10. ~~**Pedestrians away from the junctions**~~ (done 2026-12-26: `Behaviour.mid_rate`, `Behaviour.mid_margin`, `avlab.midblock`). Still open:
    ~~pedestrians who judge distance instead of time~~ (done 2026-12-27: `Behaviour.mid_judge`, `avlab.midjudge`), both halves of a two-way street in one walk, gaps misjudged in the dark, parked cars that hide them.
 
@@ -35,8 +35,12 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 
 ## What to try next (running list)
 
+000000000000000000000000. **Confirming a detection** (2026-12-30): 2 detections in 3 steps before braking, then a 1 s memory, had 0.42x (0.20 to 0.82) the strikes plus crashes from
+   behind of acting on every detection; false detections that last 1 s pass the rule (5.9x, 2.8 to 14.6). Next: a curve over `aeb_confirm` and `aeb_false_s`; false detections tied to a place;
+   rear-end calibration with `react_lead` on; a speed test that counts compiled operations, since today's timing pairs differed by up to 15 % on the same program.
+
 00000000000000000000000. **False alarms and the driver behind** (2026-12-29): a 1 s memory in AEB made false alarms 9.4x (4.5 to 22.6) as likely per km to end in a rear-end crash, and only
-   because followers now need time to react (`Behaviour.react_lead`). Next: confirm a detection in m of n frames before braking; calibrate rear-end crashes with `react_lead` on;
+   because followers now need time to react (`Behaviour.react_lead`). Next: ~~confirm a detection in m of n frames before braking~~ (done 2026-12-30); calibrate rear-end crashes with `react_lead` on;
    phantom braking of AVs (`p_ghost`) with human followers who need time.
 
 0000000000000000000000. **Missed pedestrians in AEB** (2026-12-28): at the same half of frames missed, a 1 s memory cut strikes to 0.013x (0.0003 to 0.074) when
@@ -224,6 +228,58 @@ Merged on 2026-12-23 with their history. Each is a row under "Features" or "What
 | `daily/2026-12-19` (PR #6), `daily/2026-12-20` | crash partners at junctions: one simulator hook, both experiments |
 
 ---
+
+## 2026-12-30 - Emergency braking that waits for a second detection
+What changed: `Behaviour.aeb_confirm` and `aeb_window` make emergency braking (AEB) act only on something detected in at least $m$ of the last $n$ steps.
+`Behaviour.aeb_false_s` sets how long one false detection lasts. Both are off by default. Files: `xnet/sim.py`, `avlab/aebconfirm.py`, `avlab/aebconfirm_plot.py`,
+`tests/test_aebconfirm.py`.
+Why: a 1 s memory repaired missed pedestrians (2026-12-28) and made false alarms dangerous (2026-12-29). Trackers confirm an object after $M$ hits in $N$ looks, and a stricter rule
+gives fewer false tracks but needs a stronger signal ([MathWorks](https://www.mathworks.com/help/radar/ug/assessing-performance-with-the-tracker-operating-characteristic.html)).
+[Betschinske and Peters 2025](https://arxiv.org/abs/2507.07872) (abstract page) treat telling true from false activations as an open problem of testing AEB.
+How it works. A step is 0.2 s, and $j$ counts steps back from now:
+
+```
+det(j) = the sensor detected the target j steps ago              # the same hash draws as before, recomputed, no memory in the state
+         and the pedestrian was there and within aeb_ped then    # j DT <= min(time since stepping out, (aeb_ped - d) / v)
+confirmed(j) = at least aeb_confirm of det(j) ... det(j + aeb_window - 1)
+AEB acts on the target if confirmed(0), or confirmed(j) for some j DT <= aeb_hold_s
+a false detection lasts aeb_false_s (at least one step) and passes through the same rule, without the second line
+```
+
+The second line is new. The old memory could count a detection from before the pedestrian stepped out, which would have hidden the cost of waiting.
+`aeb_confirm` 1 with `aeb_window` 1 acts on every detection under the new line, and is the fair reference.
+
+Experiment (written before the run, `results/daily/2026-12-30/predictions.md`): Oakland at night, half of the human-driven cars and vans have AEB that misses half of its frames,
+180 false detections per hour of driving, followers with a reaction time, two batches (seeds 101 and 102) of 16 copies per arm, 600 s after a 120 s warm-up. $\lambda$ is the pedestrian strikes
+by cars with AEB plus the crashes in which they are struck from behind, per km they drive.
+H1: $\mathrm{RR} = \lambda_\text{2 of 3, then memory} / \lambda_\text{no memory} < 1$, exact conditional Poisson test, two-sided $p < 0.05$. Expected RR 0.15, power 0.99 (0.87 at RR 0.3).
+Secondary, a Holm pair on the crashes from behind: S1, 2 of 3 then memory against memory alone; S2, the 2 of 3 rule with false detections of 1 s against those of one step.
+
+Result (`results/aebconfirm/aebconfirm.json`), cars with AEB only:
+
+| arm | strikes | struck from behind | both, per 1000 km |
+|---|---|---|---|
+| every detection, no memory | 21 | 10 | 1.67 |
+| every detection, 1 s memory | 0 | 30 | 1.68 |
+| 2 of 3, then 1 s memory | 5 | 8 | 0.70 |
+| 1 s memory, false detections last 1 s | 0 | 68 | 3.92 |
+| 2 of 3, then 1 s memory, false detections last 1 s | 7 | 44 | 2.94 |
+
+| test | result | met |
+|---|---|---|
+| H1, both crash types | RR 0.42 (0.20 to 0.82), p 0.0064 | yes |
+| S1, struck from behind | RR 0.25 (0.10 to 0.57), p 0.00024 | yes |
+| S2, struck from behind, long false detections | RR 5.9 (2.8 to 14.6), p 7.2e-8 | yes |
+
+The experiment succeeded, with a smaller effect than expected (0.42, not 0.15). The rule has a price: 5 strikes against 0 with the memory alone (p 0.063, not tested in advance).
+Most of the 8 crashes from behind are probably ordinary ones, since cars without AEB in the same city were struck 11 times over about the same distance. False detections that last
+1 s pass the rule. There it was not shown to beat the memory alone (0.75, 0.51 to 1.09, p 0.14, not tested in advance).
+Limits: the direction of S1 is built in, since two false detections in three steps are about 50 times rarer than one. The rate of false detections is far above any real system, and a strike
+and a crash from behind count as equal. Real false detections may persist, which is the case where the rule did little. The time in range is estimated from the present speed.
+GIF: [docs/img/aebconfirm.gif](img/aebconfirm.gif), one strike replayed from the same saved state with the 2 of 3 rule. Figure: [docs/img/aebconfirm.png](img/aebconfirm.png).
+Merge: yes. Tests: 43 passed, and the health check passes again after the change (29 passed, 1 skipped). With the new settings off the counters of 16 copies are equal to those of
+the old code; the time ratio, pooled over 3 pairs of 5 runs, is 0.97 (pairs 1.15, 0.95, 0.98; single pairs are noisy). The numbers match the results file, the code is complete, no conflict with `main`.
+Next: a curve over `aeb_confirm` and `aeb_false_s` that shows where the rule stops helping; rear-end calibration with `react_lead` on; false detections tied to a place, as from a manhole cover or a sign.
 
 ## 2026-12-29 - A reaction time to a braking leader, and false alarms
 What changed: `Behaviour.react_lead` gives human drivers a reaction time when the vehicle ahead brakes hard. `Behaviour.aeb_false` gives emergency braking (AEB) false

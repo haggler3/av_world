@@ -19,6 +19,7 @@ Vehicles live on "tracks": a lane of a link (2 * link + lane) or a path through 
 
 Everything has a fixed shape, so `jax.vmap` runs many copies (seeds, behaviour mixes) of the area at once.
 """
+import functools
 from typing import NamedTuple
 
 import jax
@@ -138,6 +139,13 @@ class Behaviour(NamedTuple):
     # false alarms (0 = off, read only with p_aeb > 0): how many per hour of driving an equipped car has. A false alarm is one step in which
     # emergency braking acts although nothing is there; the memory (aeb_hold_s) keeps it alive for that much longer. See aeb_false_alarm.
     aeb_false: float = 0.0
+    aeb_false_s: float = 0.0  # how long one false detection lasts [s] (0 = one step, at most AEB["hold_max"] steps)
+    # confirmation (0 = off: one detection is enough, and the memory may count one from before the pedestrian stepped out): emergency
+    # braking acts on a pedestrian, or on a false detection, only when it was detected in at least aeb_confirm of the last
+    # aeb_window steps (at most AEB["win_max"]). Only steps in which the pedestrian was there and within aeb_ped count. The memory
+    # starts at the confirmation. aeb_confirm = 1 with aeb_window = 1 acts on every detection, but counts only those real steps.
+    aeb_confirm: float = 0.0
+    aeb_window: float = 3.0
     # reaction to a braking leader (0 = off: every follower sees the leader's speed one step late, whatever happens): a human driver
     # notices that the vehicle ahead has begun to brake harder than REACT["a_on"] only react_lead x st.react seconds after it began
     # (st.react: 0.7 to 1.5 s per driver). Until then they drive as if it had kept its speed. AVs and AEB are not delayed. A leader that
@@ -206,7 +214,7 @@ SHIELD = "idm"  # the AV safety filter (read at trace time, like R): "idm" envel
 #                 function (every AV), "off" (the raw policy)
 CBF = dict(alpha=1.0, tau=0.5, d0=2.0, b=6.0, alpha_v=1.5, margin=1.5, a_go=1.6)  # barrier gains and assumptions
 
-AEB = dict(a_on=5.0, a_off=1.0, range=60.0, d0=0.5, hold_max=5)  # emergency braking starts when avoiding contact d0 [m] short needs more than a_on
+AEB = dict(a_on=5.0, a_off=1.0, range=60.0, d0=0.5, hold_max=5, win_max=5)  # emergency braking starts when avoiding contact d0 [m] short needs more than a_on
 #             [m/s^2], and goes on until it needs less than a_off; range [m]: how far it sees vehicles
 
 
@@ -267,6 +275,7 @@ class State(NamedTuple):
     uid: jnp.ndarray  # vehicle identity: the global index of the spawn attempt that created it (step * 24 + attempt)
     blind_t: jnp.ndarray  # AV perception fault left [s]: > 0 blackout, < 0 phantom obstacle
     ped_t: jnp.ndarray  # [legs] crossing time left
+    ped_age: jnp.ndarray  # [legs] Behaviour.aeb_confirm: time since that pedestrian stepped out [s] (not kept when it is off)
     mid: jnp.ndarray  # [3, L] the mid-block pedestrian of each link: place [m], crossing time left [s] (0 = nobody), full crossing time [s]
     hard: jnp.ndarray  # [3, slots] Behaviour.react_lead: time since this vehicle began to brake hard [s] (0 = it did not), its speed then, ground lost since [m]
     link_vs: jnp.ndarray  # [L] sum of speeds (routing)
@@ -307,7 +316,7 @@ def reset(key, net, n_slots):
     return State(key=key, t=jnp.zeros(()), alive=zb, trk=zi, s=z, v=z, dest=zi, nxt=zi, kind=zi, v0f=z + 1, T=z + 1.4,
                  amax=z + 1.5, b=z + 2.0, s0=z + 2.0, length=z + 4.6, runner=zb, nolook=zb, nosignal=zb, aggr=zb, av=zb,
                  react=z + 1.0, dist_t=z, stop_t=z, park_s=z - 1, broken=zb, wreck_t=z, stopped=zb, wait_t=z, red_t=z, ydec=zi,
-                 ran_red=zb, stuck_t=z, behind_t=z, lc_t=z, t0=z, acc=z, gsc=z + 1.25, blind_t=z, pulse_t=z, uid=zi, ped_t=jnp.zeros(net["leg_node"].shape[0]), mid=jnp.zeros((3, L)), hard=jnp.zeros((3, n_slots)),
+                 ran_red=zb, stuck_t=z, behind_t=z, lc_t=z, t0=z, acc=z, gsc=z + 1.25, blind_t=z, pulse_t=z, uid=zi, ped_t=jnp.zeros(net["leg_node"].shape[0]), ped_age=jnp.zeros(net["leg_node"].shape[0]), mid=jnp.zeros((3, L)), hard=jnp.zeros((3, n_slots)),
                  link_vs=jnp.zeros(L), link_n=jnp.zeros(L), m=jnp.zeros(NM))
 
 
@@ -420,17 +429,36 @@ def aeb_equipped(uid, kind, av, p):
     return ~av & ((kind == CAR) | (kind == VAN)) & (hash_uniform(jnp.uint32(0xAEB), uid, 80) < p)
 
 
-def aeb_sees(uid, target, t, p, spell, hold=0.0):
+def aeb_confirmed(det, hold, confirm, window):
+    """The confirmation rule of emergency braking. det: list of [N] bool, det[j] = detected j steps ago, at least win_max + hold_max long.
+    True if at least `confirm` of the last `window` steps were detections, now or at some step within the last `hold` seconds.
+    confirm <= 0: one detection is enough."""
+    need, win = jnp.where(confirm > 0, confirm, 1.0), jnp.where(confirm > 0, window, 1.0)
+
+    def at(j):
+        return sum(((i < win - 1e-4) & det[j + i]).astype(jnp.float32) for i in range(AEB["win_max"])) >= need - 1e-4
+    on = at(0)
+    if not known_off(hold):
+        for j in range(1, AEB["hold_max"] + 1):
+            on = on | ((j * DT <= hold + 1e-4) & at(j))
+    return on
+
+
+def aeb_sees(uid, target, t, p, spell, hold=0.0, confirm=0.0, window=3.0, in_view=None):
     """Does the emergency braking of vehicle uid detect the pedestrian at `target` (a crosswalk or link id) at time t? False with
     probability p, drawn once per (vehicle, target, spell of `spell` seconds); spell 0 = once for good. Spells start at a random
     phase per vehicle. With hold > 0 a detection up to `hold` seconds ago counts too. Draws come from a hash, so they cost no State
-    field and touch no random stream."""
+    field and touch no random stream. confirm, window: see aeb_confirmed; in_view [s]: for how long the pedestrian has been there and in
+    range (read only when confirm > 0), so that a detection cannot be older than that."""
     phase = hash_uniform(jnp.uint32(0xAEB), uid, 81)
     place = target.astype(jnp.uint32) * jnp.uint32(0x9E3779B1)
 
     def now(t):
         k = jnp.where(spell > 0, jnp.floor(jnp.maximum(t, 0.0) / jnp.maximum(spell, 1e-3) + phase), 0.0).astype(jnp.uint32)
         return hash_uniform(_mix(_mix(k + jnp.uint32(0xAEB1)) ^ place), uid, 82) >= p
+    if not known_off(confirm):
+        return aeb_confirmed([now(t - j * DT) & ((confirm <= 0) | (j * DT <= in_view + 1e-3)) for j in range(AEB["win_max"] + AEB["hold_max"])],
+                             hold, confirm, window)
     seen = now(t)
     if not known_off(hold):
         for j in range(1, AEB["hold_max"] + 1):
@@ -438,18 +466,24 @@ def aeb_sees(uid, target, t, p, spell, hold=0.0):
     return seen
 
 
-def aeb_false_alarm(uid, t, per_hour, hold=0.0):
-    """Is a false alarm active in the emergency braking of vehicle uid at time t? Each step starts one with probability
-    per_hour * DT / 3600, independently, and the memory keeps it for `hold` more seconds. A hash of (vehicle, step) as in aeb_sees."""
+def aeb_false_alarm(uid, t, per_hour, hold=0.0, last=0.0, confirm=0.0, window=3.0):
+    """Is a false alarm active in the emergency braking of vehicle uid at time t? Each step starts a false detection with probability
+    per_hour * DT / 3600, independently; it lasts `last` seconds (0: one step). It is an alarm once confirmed (aeb_confirmed; confirm 0:
+    at once), and the memory keeps it for `hold` more seconds. A hash of (vehicle, step) as in aeb_sees."""
     k = jnp.round(t / DT).astype(jnp.uint32)
 
     def starts(k):
         return hash_uniform(_mix(k + jnp.uint32(0xAEB2)), uid, 83) < per_hour * DT / 3600.0
-    on = starts(k)
-    if not known_off(hold):
-        for j in range(1, AEB["hold_max"] + 1):
-            on = on | ((j * DT <= hold + 1e-4) & starts(k - jnp.uint32(j)))
-    return on
+    if known_off(last) and known_off(confirm):
+        on = starts(k)
+        if not known_off(hold):
+            for j in range(1, AEB["hold_max"] + 1):
+                on = on | ((j * DT <= hold + 1e-4) & starts(k - jnp.uint32(j)))
+        return on
+    n, more = AEB["win_max"] + AEB["hold_max"], 0 if known_off(last) else AEB["hold_max"] - 1
+    st = [starts(k - jnp.uint32(j)) for j in range(n + more)]
+    det = [functools.reduce(jnp.logical_or, [st[j + i] & (i * DT < last - 1e-4) for i in range(1, more + 1)], st[j]) for j in range(n)]
+    return aeb_confirmed(det, hold, confirm, window)
 
 
 def signal_state(net, t):
@@ -867,22 +901,27 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
         v_l = jnp.where(lead_any >= 0, st.v[jnp.maximum(lead_any, 0)], 0.0)
         need = jnp.where(gap_lead < AEB["range"], jnp.maximum(st.v - v_l, 0.0) ** 2 / (2.0 * jnp.maximum(gap_lead - AEB["d0"], 0.1)), 0.0)
         leg_x = net["link_leg_out"][net["mov_out"][mbox]]
-        no_miss = known_off(beh.aeb_miss)
+        no_conf = known_off(beh.aeb_confirm)
+        no_miss = known_off(beh.aeb_miss) and no_conf
+
+        def sees(target, d, age):  # age [s]: since the pedestrian stepped out; in range for about (aeb_ped - d) / v seconds
+            view = None if no_conf else jnp.minimum(age, (beh.aeb_ped - d) / jnp.maximum(st.v, 0.1))
+            return aeb_sees(st.uid, target, st.t, beh.aeb_miss, beh.aeb_miss_s, beh.aeb_hold_s, beh.aeb_confirm, beh.aeb_window, view)
         for d_p, leg_p, ok_p in ((dist, leg_in, on_link & (mv >= 0)), (d_out, leg_out, on_link & (mv >= 0) & enter), (dist, leg_x, in_box),
                                  (d2, legB, in_box | (on_link & (mv >= 0) & enter))):
             busy = ok_p & (leg_p >= 0) & ped_on[jnp.maximum(leg_p, 0)] & (d_p <= beh.aeb_ped)
             if not no_miss:
-                busy = busy & aeb_sees(st.uid, leg_p, st.t, beh.aeb_miss, beh.aeb_miss_s, beh.aeb_hold_s)
+                busy = busy & sees(leg_p, d_p, st.ped_age[jnp.maximum(leg_p, 0)])
             need = jnp.maximum(need, jnp.where(busy, st.v ** 2 / (2.0 * jnp.maximum(d_p - AEB["d0"], 0.1)), 0.0))
         if not mid_off:
             see_m = d_mid <= beh.aeb_ped
             if not no_miss:
-                see_m = see_m & aeb_sees(st.uid, G + l_mid, st.t, beh.aeb_miss, beh.aeb_miss_s, beh.aeb_hold_s)
+                see_m = see_m & sees(G + l_mid, d_mid, (m_dur - m_left)[l_mid])
             need = jnp.maximum(need, jnp.where(see_m, st.v ** 2 / (2.0 * jnp.maximum(d_mid - AEB["d0"], 0.1)), 0.0))
         braking = st.acc < -AEB["a_on"]  # already in emergency braking: keep on until a_off
         aeb_on = need > jnp.where(braking, AEB["a_off"], AEB["a_on"])
         if not known_off(beh.aeb_false):
-            aeb_on = aeb_on | aeb_false_alarm(st.uid, st.t, beh.aeb_false, beh.aeb_hold_s)
+            aeb_on = aeb_on | aeb_false_alarm(st.uid, st.t, beh.aeb_false, beh.aeb_hold_s, beh.aeb_false_s, beh.aeb_confirm, beh.aeb_window)
         aeb_on = aeb_equipped(st.uid, st.kind, st.av, beh.p_aeb) & alive & ~halted & (st.v > 0.5) & aeb_on
         acc = jnp.where(aeb_on, a_min, acc)
     acc = jnp.where(halted, a_min, acc)
@@ -1070,6 +1109,7 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     dart = screen_leg & (jax.random.uniform(jax.random.fold_in(st.key, 8), (G,)) < beh.p_dart) & (leg_box == 0)  # ignores cars that are close
     ped_start = want_ped & (lawful | reckless | dart)
     ped_t = jnp.where(ped_start, 8.0 + 6.0 * u_ped[2], jnp.maximum(ped_t - DT, 0.0))
+    ped_age = st.ped_age if known_off(beh.aeb_confirm) else jnp.where(ped_start, 0.0, st.ped_age + DT)
 
     mid, mid_start = st.mid, jnp.zeros(L, bool)
     if not mid_off:  # who steps out: nobody is crossing here yet, no car stands in the way, every approaching car is far enough away
@@ -1181,7 +1221,7 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
     m = st.m + jnp.stack([jnp.asarray(vals[k], jnp.float32) for k in METRICS])
     new["acc"] = new["acc"].at[slots].set(jnp.where(ok_sp, 0.0, new["acc"][slots]))
     new["gsc"] = new["gsc"].at[slots].set(jnp.where(ok_sp, 1.25, new["gsc"][slots]))
-    out = State(key=key, t=st.t + DT, ped_t=ped_t, mid=mid, hard=hard_st, link_vs=link_vs, link_n=link_n, m=m, **new)
+    out = State(key=key, t=st.t + DT, ped_t=ped_t, ped_age=ped_age, mid=mid, hard=hard_st, link_vs=link_vs, link_n=link_n, m=m, **new)
     # each AV's barrier, for display and analysis: the value (m; >= 0 safe), the keep-clear zone ahead (stopping
     # distance + margin), and what the filter did this step
     bar = dict(bar_h=jnp.minimum(jnp.minimum(h_stop, h_lead), 99.0), bar_reach=CBF["d0"] + CBF["tau"] * st.v + st.v ** 2 / (2 * CBF["b"]),
