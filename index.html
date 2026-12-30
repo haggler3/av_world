@@ -558,6 +558,15 @@
     </div>
 
     <div class="result">
+      <figure><img width="728" height="532" src="img/aebconfirm.gif" alt="Animation: the same seven seconds of a night street twice, with a sensor that misses half of its frames. Acting on every detection, the car lets go of the brake and strikes a pedestrian; waiting for two detections in three steps and then remembering, it keeps braking and the pedestrian crosses" loading="lazy"></figure>
+      <div class="text">
+        <div><h3>Emergency braking that waits for a second detection</h3>
+          <p>Emergency braking can now ask for 2 detections in 3 steps of 0.2&nbsp;s before it acts, and then remember for 1&nbsp;s. With half of the frames missed and 180 false detections per hour, far above real systems, that cut pedestrian strikes plus crashes from behind from 31 to 13 (0.42&times; per km, 95&nbsp;% 0.20&ndash;0.82, pre-registered). It does not stop false detections that last 1&nbsp;s: those raised crashes from behind 5.9&times;.
+            <a href="https://github.com/haggler3/av_world/blob/main/docs/DAILY.md">the tests and numbers</a> &middot; <a href="img/aebconfirm.png">figure</a>.</p></div>
+      </div>
+    </div>
+
+    <div class="result">
       <figure><img width="728" height="532" src="img/aebfalse.gif" alt="Animation: the same seven seconds of a night street twice. A car brakes for a pedestrian who is not there. With a one-second memory it stops and the driver behind, who needs 1.4 seconds to notice, runs into it; without the memory it slows for an instant and nobody crashes" loading="lazy"></figure>
       <div class="text">
         <div><h3>False alarms and the driver behind</h3>
