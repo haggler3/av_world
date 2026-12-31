@@ -163,6 +163,10 @@ class Behaviour(NamedTuple):
     # Between 0 and 1 the assumed speed is v + mid_judge (mid_vref - v). mid_vref [m/s] is the speed they take for granted.
     mid_judge: float = 0.0
     mid_vref: float = 10.0
+    # parked cars along the kerb (0 = none, read only with mid_rate > 0) [m]: that pedestrian steps out from between parked cars and sees an
+    # approaching car only within mid_hide metres; one farther away is not waited for, and its driver (or emergency braking) sees the
+    # pedestrian only once they have stepped out, as always. avlab.midhide.sight_line turns a length of kerb kept clear into this distance.
+    mid_hide: float = 0.0
     # common random numbers (0 = off, the stored default): 1 draws every per-vehicle uniform from a hash of (step, vehicle id,
     # stream) instead of from the vehicle's slot, so a vehicle keeps its dice when another world (a different policy, AV share
     # or risk knob) puts it in another slot; worlds that differ in one knob then differ by the fewest possible events.
@@ -1122,6 +1126,9 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
         bad = on_link & alive & (d_own > -st.length - 1.0) & (d_own < 1.0 + v_j * t_acc[link])
         coming_b = alive & (in_box | enter)  # on the way into the next link
         bad_b = coming_b & (d_b + x_try[B] < 1.0 + v_j * t_acc[B])
+        if not known_off(beh.mid_hide):  # parked cars hide what is farther away
+            far = jnp.where(beh.mid_hide > 0, beh.mid_hide, big)
+            bad, bad_b = bad & (d_own <= far), bad_b & (d_b + x_try[B] <= far)
         blocked_l = jnp.zeros(L, bool).at[jnp.where(bad, link, L)].set(True, mode="drop").at[jnp.where(bad_b, B, L)].set(True, mode="drop")
         mid_start = (um[0] < beh.mid_rate * net["link_len"] / 1000.0 * DT / 3600.0) & (net["link_len"] >= MID["min_len"]) & (m_left <= 0) & ~blocked_l
         left = jnp.maximum(m_left - DT, 0.0).at[jnp.where(mid_hit, link, L)].set(0.0, mode="drop")
