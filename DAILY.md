@@ -28,12 +28,17 @@ Changes that add a capability. Several earlier ideas were dropped because one of
 9. ~~**Emergency braking in human-driven cars**~~ (done 2026-12-25: `Behaviour.p_aeb`, `Behaviour.aeb_ped`, `avlab.aeb`). Missed detections and a track memory done
    2026-12-28 (`Behaviour.aeb_miss`, `aeb_miss_s`, `aeb_hold_s`, `avlab.aebmiss`). ~~False alarms~~ done 2026-12-29 (`Behaviour.aeb_false`, `avlab.aebfalse`). Confirmation in m of n steps and false detections that last done 2026-12-30 (`Behaviour.aeb_confirm`, `aeb_window`, `aeb_false_s`, `avlab.aebconfirm`). Still open: false detections tied to a place, a reaction delay (about 1 s of slack at 47 km/h, so a short one does nothing).
 10. ~~**Pedestrians away from the junctions**~~ (done 2026-12-26: `Behaviour.mid_rate`, `Behaviour.mid_margin`, `avlab.midblock`). Still open:
-   ~~pedestrians who judge distance instead of time~~ (done 2026-12-27: `Behaviour.mid_judge`, `avlab.midjudge`), both halves of a two-way street in one walk, gaps misjudged in the dark, parked cars that hide them.
+   ~~pedestrians who judge distance instead of time~~ (done 2026-12-27: `Behaviour.mid_judge`, `avlab.midjudge`), both halves of a two-way street in one walk, gaps misjudged in the dark,
+   ~~parked cars that hide them~~ (done 2026-12-31: `Behaviour.mid_hide`, `avlab.midhide`), parked cars per street instead of everywhere.
 
 11. **A reaction time for human followers** (added 2026-12-29: `Behaviour.react_lead`, default off; only hard braking of the leader has to be noticed). Still open: rear-end
    calibration with it on, the earlier rear-end results rerun with it (AV share, fog, friction), a reaction time to lane changes.
 
 ## What to try next (running list)
+
+0000000000000000000000000. **Parked cars** (2026-12-31): pedestrians who see only 15 m past parked cars were struck 4.2x (3.4 to 5.3) as often as at an open kerb; with emergency braking in every
+   car 0.094x (0.044 to 0.18). Next: the same with AEB that misses frames and has to confirm (`aeb_miss`, `aeb_confirm`), since a short view leaves little time for a second look; parked cars per
+   street, then which kerbs to clear first; pedestrians who stop at the edge of the parked cars to look; a 30 km/h limit against clear kerbs.
 
 000000000000000000000000. **Confirming a detection** (2026-12-30): 2 detections in 3 steps before braking, then a 1 s memory, had 0.42x (0.20 to 0.82) the strikes plus crashes from
    behind of acting on every detection; false detections that last 1 s pass the rule (5.9x, 2.8 to 14.6). Next: a curve over `aeb_confirm` and `aeb_false_s`; false detections tied to a place;
@@ -228,6 +233,55 @@ Merged on 2026-12-23 with their history. Each is a row under "Features" or "What
 | `daily/2026-12-19` (PR #6), `daily/2026-12-20` | crash partners at junctions: one simulator hook, both experiments |
 
 ---
+
+## 2026-12-31 - Parked cars that hide pedestrians between junctions
+What changed: `Behaviour.mid_hide` puts parked cars along the kerb. A pedestrian who crosses between the junctions then sees an approaching car only within $D$ metres. It is off by default and
+read only when `mid_rate` is on. `avlab.midhide.sight_line` turns a length of kerb without parked cars into $D$. Files: `xnet/sim.py`, `avlab/midhide.py`, `avlab/midhide_plot.py`, `tests/test_midhide.py`.
+Why: until now every pedestrian saw the whole street. In one accident study 26 % of the crashes with crossing pedestrians involved a blocked view ([Palffy et al. 2023](https://repository.tudelft.nl/record/uuid:29808a6b-f2a6-4462-9de0-78b59c6065cc),
+read as a search summary). Cities clear the kerb near crossings for this reason; New York's 2025 study found that signs alone did less than other measures
+([Streetsblog](https://nyc.streetsblog.org/2025/01/18/new-dot-report-questions-daylighting-as-council-bill-gains-steam), read as a search summary).
+How it works. The pedestrian wants a gap of $g$ seconds. A car at distance $d$ drives at speed $v$:
+
+```
+step out only if no approaching car has  d < 1 m + v g  and  d <= D     # D = mid_hide; a car beyond D is not waited for
+the driver sees them once they have stepped out, and brakes one reaction time (0.7 to 1.5 s) later
+AEB sees them once they have stepped out and are within aeb_ped, without that delay
+```
+
+$D = c \, (1 + a / e)$ for a clear kerb of $c$ metres, with the driver $a$ = 1.8 m outside the row of parked cars and the pedestrian's eyes $e$ = 0.5 m behind its edge. Both values are assumptions.
+
+Experiment (written before the run, `results/daily/2026-12-31/predictions.md`): Oakland by day, `mid_rate` 300 per km per hour, two batches (seeds 111 and 112) of 8 copies per arm, 480 s after a
+120 s warm-up. $\lambda$ is the mid-block strikes per crossing.
+H1: $\mathrm{RR} = \lambda_{D = 15\,\text{m, AEB in every car}} / \lambda_\text{open kerb, no AEB} < 1$, exact conditional Poisson test, two-sided $p < 0.05$. Expected RR 0.4, power 1.00 (0.90 at RR 0.6).
+Secondary, a Holm pair: S1, $D$ = 20 m against an open kerb; S2, $D$ = 30 m against 20 m.
+
+Result (`results/midhide/midhide.json`):
+
+| arm | clear kerb | strikes | crossings | per 1000 crossings | impact speed |
+|---|---|---|---|---|---|
+| open kerb | all | 103 | 37542 | 2.74 | 30.3 km/h |
+| $D$ = 10 m | 2.2 m | 725 | 39370 | 18.42 | 34.4 km/h |
+| $D$ = 15 m | 3.3 m | 455 | 39147 | 11.62 | 31.7 km/h |
+| $D$ = 20 m | 4.3 m | 226 | 38369 | 5.89 | 30.2 km/h |
+| $D$ = 30 m | 6.5 m | 138 | 38139 | 3.62 | 30.4 km/h |
+| $D$ = 45 m | 9.8 m | 109 | 37465 | 2.91 | 28.8 km/h |
+| open kerb, AEB | all | 6 | 36870 | 0.16 | 20.1 km/h |
+| $D$ = 15 m, AEB | 3.3 m | 10 | 38796 | 0.26 | 17.8 km/h |
+
+| test | result | met |
+|---|---|---|
+| H1, parked cars with AEB vs open kerb without | RR 0.094 (0.044 to 0.18), p 1.7e-21 | yes |
+| S1, $D$ = 20 m vs open kerb | RR 2.15 (1.69 to 2.74), p 3.3e-11 | yes |
+| S2, $D$ = 30 m vs 20 m | RR 0.61 (0.49 to 0.76), p 6.0e-6 | yes |
+
+The experiment succeeded, with a larger effect than expected (0.094, not 0.4). Parked cars raise strikes steeply once the view is 20 m or shorter. At 45 m no excess was shown (1.06, 0.80 to 1.40, not
+tested in advance). Emergency braking in every car more than made up for them, because it needs no reaction time.
+Limits: the directions of S1 and S2 are built in, since a pedestrian who waits for fewer cars is struck at least as often. H1 rests on a perfect sensor in every car. The pedestrian never stops at
+the edge to look, so the size of the excess is an upper end, and every street has parked cars. The metres of clear kerb depend on the two assumed offsets.
+GIF: [docs/img/midhide.gif](img/midhide.gif), one strike replayed from the same saved state with emergency braking. Figure: [docs/img/midhide.png](img/midhide.png).
+Merge: yes. Tests: 48 passed, and the health check passes again after the change (29 passed, 1 skipped). With the new setting off the counters of 16 copies are equal to those of the old code; the
+time ratio is 0.97 (one pair of 5 runs). The numbers match the results file, the code is complete, no conflict with `main`.
+Next: the same with a sensor that misses frames and must confirm; parked cars per street and which kerbs to clear first; pedestrians who stop to look.
 
 ## 2026-12-30 - Emergency braking that waits for a second detection
 What changed: `Behaviour.aeb_confirm` and `aeb_window` make emergency braking (AEB) act only on something detected in at least $m$ of the last $n$ steps.
