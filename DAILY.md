@@ -29,16 +29,20 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    2026-12-28 (`Behaviour.aeb_miss`, `aeb_miss_s`, `aeb_hold_s`, `avlab.aebmiss`). ~~False alarms~~ done 2026-12-29 (`Behaviour.aeb_false`, `avlab.aebfalse`). Confirmation in m of n steps and false detections that last done 2026-12-30 (`Behaviour.aeb_confirm`, `aeb_window`, `aeb_false_s`, `avlab.aebconfirm`). Still open: false detections tied to a place, a reaction delay (about 1 s of slack at 47 km/h, so a short one does nothing).
 10. ~~**Pedestrians away from the junctions**~~ (done 2026-12-26: `Behaviour.mid_rate`, `Behaviour.mid_margin`, `avlab.midblock`). Still open:
    ~~pedestrians who judge distance instead of time~~ (done 2026-12-27: `Behaviour.mid_judge`, `avlab.midjudge`), both halves of a two-way street in one walk, gaps misjudged in the dark,
-   ~~parked cars that hide them~~ (done 2026-12-31: `Behaviour.mid_hide`, `avlab.midhide`), parked cars per street instead of everywhere.
+   ~~parked cars that hide them~~ (done 2026-12-31: `Behaviour.mid_hide`, `avlab.midhide`), ~~parked cars per street~~ (done 2027-01-01: `Behaviour.clear_plan`, `avlab.clearkerb`), crossings where people walk instead of evenly along every street.
 
 11. **A reaction time for human followers** (added 2026-12-29: `Behaviour.react_lead`, default off; only hard braking of the leader has to be noticed). Still open: rear-end
    calibration with it on, the earlier rear-end results rerun with it (AV share, fog, friction), a reaction time to lane changes.
 
 ## What to try next (running list)
 
+00000000000000000000000000. **Which streets to clear of parked cars** (2027-01-01): clearing the 20 % of street length with the most traffic had 0.84x (0.74 to 0.95) the strikes of clearing random streets, and
+   0.84x (0.74 to 0.95) those of a plan from a short crash record. Next: the traffic rule in a city it has not seen; a 30 km/h limit against cleared streets; `mid_rate` per street from shops and stops; a budget curve
+   10 to 50 %; drivers who go faster where the parked cars are gone.
+
 0000000000000000000000000. **Parked cars** (2026-12-31): pedestrians who see only 15 m past parked cars were struck 4.2x (3.4 to 5.3) as often as at an open kerb; with emergency braking in every
-   car 0.094x (0.044 to 0.18). Next: the same with AEB that misses frames and has to confirm (`aeb_miss`, `aeb_confirm`), since a short view leaves little time for a second look; parked cars per
-   street, then which kerbs to clear first; pedestrians who stop at the edge of the parked cars to look; a 30 km/h limit against clear kerbs.
+   car 0.094x (0.044 to 0.18). Next: the same with AEB that misses frames and has to confirm (`aeb_miss`, `aeb_confirm`), since a short view leaves little time for a second look; ~~parked cars per
+   street, then which kerbs to clear first~~ (done 2027-01-01); pedestrians who stop at the edge of the parked cars to look; a 30 km/h limit against clear kerbs.
 
 000000000000000000000000. **Confirming a detection** (2026-12-30): 2 detections in 3 steps before braking, then a 1 s memory, had 0.42x (0.20 to 0.82) the strikes plus crashes from
    behind of acting on every detection; false detections that last 1 s pass the rule (5.9x, 2.8 to 14.6). Next: a curve over `aeb_confirm` and `aeb_false_s`; false detections tied to a place;
@@ -233,6 +237,58 @@ Merged on 2026-12-23 with their history. Each is a row under "Features" or "What
 | `daily/2026-12-19` (PR #6), `daily/2026-12-20` | crash partners at junctions: one simulator hook, both experiments |
 
 ---
+
+## 2027-01-01 - Which streets to clear of parked cars first
+What changed: parked cars can now be removed street by street. `Behaviour.clear_plan` picks a row of `J["link_clear"]`, a table of plans by street. On a cleared street nothing is hidden from a
+pedestrian who crosses between the junctions. It is off by default and read only when `mid_hide` is on. `avlab.clearkerb` makes and tests the plans. Files: `xnet/sim.py`, `avlab/clearkerb.py`,
+`avlab/clearkerb_plot.py`, `tests/test_clearkerb.py`.
+Why: until now every street had parked cars, or none had. A city can clear only some of them. New York's 2025 study found a benefit for cleared corners with a physical barrier, and none for signs alone
+([Streetsblog](https://usa.streetsblog.org/2025/01/24/so-does-daylighting-work-nyc-dot-questions-the-accepted-wisdom), read as a search summary). NCHRP Report 893 screens a whole network
+by risk factors instead of waiting for crashes at each site ([NASEM](https://www.nap.edu/read/25255/chapter/17), read as a search summary).
+How it works. Link $i$ has length $l_i$. Training (16 copies, seed 120, parked cars everywhere) gives the vehicle-metres $m_i$, the strikes $k_i$, and the strikes $k_{1,i}$ of the first copy alone:
+
+```
+score per metre:  traffic       m_i / l_i      (the number of vehicles that pass)
+                  full record   k_i / l_i      (455 strikes; ties: more traffic first)
+                  short record  k_1i / l_i     (8 minutes of one city; ties: random order)
+                  random        random order   (4 draws)
+plan = take links from the highest score down, skip a link that would break the budget
+budget = 20 % of the 67.8 km of street on which people cross (links of 60 m or more)
+```
+
+Experiment (written before the run, `results/daily/2027-01-01/predictions.md`): Oakland by day, `mid_rate` 300 per km per hour, a view of 15 m beside parked cars. Two fresh batches (seeds 121 and 122) of 12 copies
+per arm, 480 s after a 120 s warm-up. $\lambda$ is the mid-block strikes per crossing.
+H1: $\mathrm{RR} = \lambda_\text{traffic} / \lambda_\text{random} < 1$, exact conditional Poisson test, two-sided $p < 0.05$. Expected RR 0.78, power 0.98.
+Secondary, a Holm pair: S1, traffic against no clearing; S2, traffic against the short record (power about 0.5).
+Two choices came from the training run and a pilot, before the test: traffic times speed squared held no more strikes than traffic alone (46 % and 45 %), so the simpler rule was registered, and the
+budget rose from 10 % to 20 % to give the test enough power.
+
+Result (`results/clearkerb/clearkerb.json`):
+
+| streets cleared | strikes | crossings | per 1000 crossings | share of strikes on its streets: training | fresh copies |
+|---|---|---|---|---|---|
+| none | 697 | 58409 | 11.93 | | |
+| random | 550 | 57913 | 9.50 | 17 to 24 % | 18 to 24 % |
+| short record | 549 | 57664 | 9.52 | 34 % | 26 % |
+| most traffic | 453 | 56896 | 7.96 | 45 % | 46 % |
+| full record | 496 | 57579 | 8.61 | 60 % | 40 % |
+| all | 171 | 56206 | 3.04 | | |
+
+| test | result | met |
+|---|---|---|
+| H1, traffic vs random | RR 0.84 (0.74 to 0.95), p 0.0054 | yes |
+| S1, traffic vs none | RR 0.67 (0.59 to 0.75), p 1.3e-11 | yes |
+| S2, traffic vs short record | RR 0.84 (0.74 to 0.95), p 0.0049 | yes |
+
+The experiment succeeded, with a smaller effect than expected (0.84, not 0.78). A count of cars was a better guide than a short crash record. The short record's plan had the same strike rate as random
+streets (not tested in advance). Crash records look better in training than they are: the full record's streets held 60 % of the strikes they were picked from and 40 % of fresh ones. Traffic against the
+full record was not decided (0.92, 0.81 to 1.05, not tested in advance).
+Limits: people try to cross at the same rate on every metre of street, so the rule cannot use where people walk. Clearing a street does not make drivers faster here, though it may in a real city. One city, and
+pedestrians never stop at the edge to look.
+GIF: [docs/img/clearkerb.gif](img/clearkerb.gif), strikes adding up under a random plan and the traffic plan. Figure: [docs/img/clearkerb.png](img/clearkerb.png).
+Merge: yes. Tests: 23 passed, and the health check passes again after the change (29 passed, 1 skipped). With the new setting off the counters of 16 copies are equal to those of the old code, with and without
+parked cars. The time ratio is 0.94 (pooled medians, two pairs of 5 runs). The numbers match the results file, the code is complete, no conflict with `main`.
+Next: the traffic rule in a city it has not seen; the 30 km/h limit against cleared streets; crossings where people walk instead of everywhere.
 
 ## 2026-12-31 - Parked cars that hide pedestrians between junctions
 What changed: `Behaviour.mid_hide` puts parked cars along the kerb. A pedestrian who crosses between the junctions then sees an approaching car only within $D$ metres. It is off by default and
