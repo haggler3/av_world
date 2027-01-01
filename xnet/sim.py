@@ -167,6 +167,10 @@ class Behaviour(NamedTuple):
     # approaching car only within mid_hide metres; one farther away is not waited for, and its driver (or emergency braking) sees the
     # pedestrian only once they have stepped out, as always. avlab.midhide.sight_line turns a length of kerb kept clear into this distance.
     mid_hide: float = 0.0
+    # kerbs cleared of parked cars (0 = none, read only with mid_hide and when the network holds J["link_clear"], a bool [plans, links]):
+    # copy uses row clear_plan - 1. On a cleared street nothing is hidden from that pedestrian. One compiled program can hold copies with
+    # different plans (see avlab.clearkerb).
+    clear_plan: float = 0.0
     # common random numbers (0 = off, the stored default): 1 draws every per-vehicle uniform from a hash of (step, vehicle id,
     # stream) instead of from the vehicle's slot, so a vehicle keeps its dice when another world (a different policy, AV share
     # or risk knob) puts it in another slot; worlds that differ in one knob then differ by the fewest possible events.
@@ -1128,7 +1132,11 @@ def step(st: State, net, beh: Behaviour, nh, diag=False, rl=None):
         bad_b = coming_b & (d_b + x_try[B] < 1.0 + v_j * t_acc[B])
         if not known_off(beh.mid_hide):  # parked cars hide what is farther away
             far = jnp.where(beh.mid_hide > 0, beh.mid_hide, big)
-            bad, bad_b = bad & (d_own <= far), bad_b & (d_b + x_try[B] <= far)
+            far_own = far_b = far
+            if "link_clear" in net:  # streets without parked cars
+                clear = net["link_clear"][jnp.maximum(jnp.asarray(beh.clear_plan, jnp.int32) - 1, 0)] & (beh.clear_plan > 0.5)
+                far_own, far_b = jnp.where(clear[link], big, far), jnp.where(clear[B], big, far)
+            bad, bad_b = bad & (d_own <= far_own), bad_b & (d_b + x_try[B] <= far_b)
         blocked_l = jnp.zeros(L, bool).at[jnp.where(bad, link, L)].set(True, mode="drop").at[jnp.where(bad_b, B, L)].set(True, mode="drop")
         mid_start = (um[0] < beh.mid_rate * net["link_len"] / 1000.0 * DT / 3600.0) & (net["link_len"] >= MID["min_len"]) & (m_left <= 0) & ~blocked_l
         left = jnp.maximum(m_left - DT, 0.0).at[jnp.where(mid_hit, link, L)].set(0.0, mode="drop")
