@@ -29,15 +29,20 @@ Changes that add a capability. Several earlier ideas were dropped because one of
    2026-12-28 (`Behaviour.aeb_miss`, `aeb_miss_s`, `aeb_hold_s`, `avlab.aebmiss`). ~~False alarms~~ done 2026-12-29 (`Behaviour.aeb_false`, `avlab.aebfalse`). Confirmation in m of n steps and false detections that last done 2026-12-30 (`Behaviour.aeb_confirm`, `aeb_window`, `aeb_false_s`, `avlab.aebconfirm`). Still open: false detections tied to a place, a reaction delay (about 1 s of slack at 47 km/h, so a short one does nothing).
 10. ~~**Pedestrians away from the junctions**~~ (done 2026-12-26: `Behaviour.mid_rate`, `Behaviour.mid_margin`, `avlab.midblock`). Still open:
    ~~pedestrians who judge distance instead of time~~ (done 2026-12-27: `Behaviour.mid_judge`, `avlab.midjudge`), both halves of a two-way street in one walk, gaps misjudged in the dark,
-   ~~parked cars that hide them~~ (done 2026-12-31: `Behaviour.mid_hide`, `avlab.midhide`), ~~parked cars per street~~ (done 2027-01-01: `Behaviour.clear_plan`, `avlab.clearkerb`), crossings where people walk instead of evenly along every street.
+   ~~parked cars that hide them~~ (done 2026-12-31: `Behaviour.mid_hide`, `avlab.midhide`), ~~parked cars per street~~ (done 2027-01-01: `Behaviour.clear_plan`, `avlab.clearkerb`), ~~crossings where people walk instead of evenly along every street~~ (done 2027-01-02: `Behaviour.walk_plan`, `avlab.walkdemand`, Oakland only),
+   walking weights for the other cities and from bus stops, weights fitted to counted crossings.
 
 11. **A reaction time for human followers** (added 2026-12-29: `Behaviour.react_lead`, default off; only hard braking of the leader has to be noticed). Still open: rear-end
    calibration with it on, the earlier rear-end results rerun with it (AV share, fog, friction), a reaction time to lane changes.
 
 ## What to try next (running list)
 
+000000000000000000000000000. **People cross where the shops are** (2027-01-02): clearing parked cars by people x traffic had 0.91x (0.87 to 0.96) the strikes of clearing by traffic alone, and traffic alone still beat
+   random streets (0.76x, 0.71 to 0.82). Next: weights with an error (a city never knows them exactly); the same rules in a city they have not seen; a share of shop crossings (`SHOPS`) from counts;
+   bus stops; a 30 km/h limit on shop streets.
+
 00000000000000000000000000. **Which streets to clear of parked cars** (2027-01-01): clearing the 20 % of street length with the most traffic had 0.84x (0.74 to 0.95) the strikes of clearing random streets, and
-   0.84x (0.74 to 0.95) those of a plan from a short crash record. Next: the traffic rule in a city it has not seen; a 30 km/h limit against cleared streets; `mid_rate` per street from shops and stops; a budget curve
+   0.84x (0.74 to 0.95) those of a plan from a short crash record. Next: the traffic rule in a city it has not seen; a 30 km/h limit against cleared streets; ~~`mid_rate` per street from shops and stops~~ (shops done 2027-01-02); a budget curve
    10 to 50 %; drivers who go faster where the parked cars are gone.
 
 0000000000000000000000000. **Parked cars** (2026-12-31): pedestrians who see only 15 m past parked cars were struck 4.2x (3.4 to 5.3) as often as at an open kerb; with emergency braking in every
@@ -237,6 +242,56 @@ Merged on 2026-12-23 with their history. Each is a row under "Features" or "What
 | `daily/2026-12-19` (PR #6), `daily/2026-12-20` | crash partners at junctions: one simulator hook, both experiments |
 
 ---
+
+## 2027-01-02 - People cross where the shops are
+What changed: people can now cross more often on some streets than on others. `Behaviour.walk_plan` picks a row of `J["link_walk"]`, a table of weights by street that multiply `mid_rate`. It is off by
+default and read only when `mid_rate` is on. `avlab.walkdemand` makes the weights from 468 shops and places to eat in and around Oakland (Overture Maps) and tests what they change. Files: `xnet/sim.py`,
+`avlab/walkdemand.py`, `avlab/walkdemand_plot.py`, `av_world/_data/oakland_shops.csv`, `tests/test_walkdemand.py`, one argument in `avlab/clearkerb.py`.
+Why: until now people crossed at the same rate on every metre, so yesterday's rule for clearing parked cars could not use where people walk. Counts on 63 street segments in Milwaukee found more mid-block
+crossings where more shops adjoin the street ([Schneider et al. 2025](https://rosap.ntl.bts.gov/view/dot/93237), read as a summary). Points of interest have been used to estimate crossing demand before
+([Li et al. 2021](https://ideas.repec.org/a/gam/jsusta/v13y2021i23p13256-d691583.html), read as a search summary).
+How it works. Link $i$ has length $l_i$ and traffic $q_i$ (vehicles that pass). $x_{ij}$ is the distance from shop $j$ to link $i$, and $a = 0.5$ is the share of attempts that follow the shops:
+
+$$d_i = \sum_{j:\, x_{ij} \le 150\,\text{m}} e^{-x_{ij} / 50\,\text{m}}, \qquad w_i = (1 - a) + a \, \frac{d_i}{\bar d}, \qquad \text{attempts per hour on link } i = \text{mid\_rate} \cdot l_i w_i$$
+
+$\bar d$ is the mean of $d$ by length, so the city has as many attempts as before. Three rules rank the streets on which people cross (links of 60 m or more):
+
+```
+traffic          q_i
+people           w_i
+people x traffic w_i q_i
+plan = take links from the highest score down, skip a link that would break the budget (20 % of the street length)
+```
+
+Experiment (written before the run, `results/daily/2027-01-02/predictions.md`): Oakland by day, `mid_rate` 300 per km per hour on average, a view of 15 m beside parked cars. Traffic comes from seed 130.
+Six fresh batches (seeds 131 to 136), 480 s after a 120 s warm-up. Copies per arm: 192 for the two arms of H1, 48 for random streets and for people, 24 without clearing. $\lambda$ is the mid-block strikes per crossing.
+H1: $\mathrm{RR} = \lambda_\text{people x traffic} / \lambda_\text{traffic} < 1$, exact conditional Poisson test, two-sided $p < 0.05$. Expected RR 0.93, power about 0.8. A training run and a pilot (1406 strikes, not
+pooled with the test) set the expected effect and the sample size.
+Secondary, a Holm pair: S1, traffic against random streets (does yesterday's rule survive?); S2, people against random streets.
+
+Result (`results/walkdemand/walkdemand.json`):
+
+| streets cleared | strikes | crossings | per 1000 crossings | share of strikes on its streets, fresh copies |
+|---|---|---|---|---|
+| none | 593 | 56119 | 10.57 | |
+| random | 1054 | 110924 | 9.50 | 18 to 23 % |
+| most people | 832 | 109629 | 7.59 | 39 % |
+| most traffic | 3168 | 436588 | 7.26 | 46 % |
+| people x traffic | 2884 | 434976 | 6.63 | 51 % |
+
+| test | result | met |
+|---|---|---|
+| H1, people x traffic vs traffic | RR 0.91 (0.87 to 0.96), p 0.00047 | yes |
+| S1, traffic vs random | RR 0.76 (0.71 to 0.82), p 1.4e-13 | yes |
+| S2, people vs random | RR 0.80 (0.73 to 0.88), p 1.3e-6 | yes |
+
+The experiment succeeded, with an effect close to the expected one. Knowing where people cross removed another 9 % of the strikes per crossing. A car count alone did most of the work, although shops and traffic are
+nearly unrelated in Oakland (rank correlation 0.10). People alone against traffic alone was not decided (1.05, 0.97 to 1.13, not tested in advance).
+Limits: the rules see the exact weights that the simulated people follow, so 9 % is the best case for a city that has to estimate them. The share $a$ and the 50 m reach are assumptions, not fits to counts. One city, shops only.
+GIF: [docs/img/walkdemand.gif](img/walkdemand.gif), crossings adding up with and without the weights. Figure: [docs/img/walkdemand.png](img/walkdemand.png).
+Merge: yes. Tests: 56 passed, 1 skipped, the health check among them. With the new setting off the counters of 16 copies are equal to those of the old code, and yesterday's quick run prints the same output on both. The time
+ratio is 0.98 (pooled medians, two pairs of 5 runs). The numbers match the results file, the code is complete, no conflict with `main`.
+Next: weights with an error; the rules in a city they have not seen; the shop share from counted crossings.
 
 ## 2027-01-01 - Which streets to clear of parked cars first
 What changed: parked cars can now be removed street by street. `Behaviour.clear_plan` picks a row of `J["link_clear"]`, a table of plans by street. On a cleared street nothing is hidden from a

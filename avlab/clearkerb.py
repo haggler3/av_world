@@ -64,8 +64,9 @@ def make_plans(net, link, share=SHARE, draws=DRAWS, seed=0):
     return out | {f"random{i}": fill(net, rng.permutation(ok), budget) for i in range(draws)}
 
 
-def simulate(behs, seed, seconds, warm_s=120.0, clear=None, area="oakland", n_slots=1024, chunk_s=60.0, series=False):
+def simulate(behs, seed, seconds, warm_s=120.0, clear=None, area="oakland", n_slots=1024, chunk_s=60.0, series=False, walk=None):
     """Run len(behs) copies; returns per-link sums [E, L, len(COLS)] after the warm-up. clear: bool [plans, L] or None.
+    walk: crossing weights, float [plans, L] or None (`Behaviour.walk_plan`).
     series: one such array per chunk_s seconds, [chunks, E, L, len(COLS)]."""
     import jax
     import jax.numpy as jnp
@@ -76,6 +77,8 @@ def simulate(behs, seed, seconds, warm_s=120.0, clear=None, area="oakland", n_sl
     L, E = len(net["link_len"]), len(behs)
     if clear is not None:
         J["link_clear"] = jnp.asarray(clear, bool)
+    if walk is not None:
+        J["link_walk"] = jnp.asarray(walk, jnp.float32)
     B = jax.tree.map(lambda *x: jnp.asarray(x, jnp.float32), *behs)
     st = jax.vmap(X.reset, in_axes=(0, None, None))(jax.random.split(jax.random.PRNGKey(seed), E), J, n_slots)
 

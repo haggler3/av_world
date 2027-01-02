@@ -317,6 +317,8 @@ results/             calibration.json, av_sweep.json, pgh_survey.json, xnet_oakl
 
 Sources: [Overture Maps](https://docs.overturemaps.org/) (transportation theme, release 2026-09-23.1;
 © OpenStreetMap contributors, ODbL),
+Overture Maps places theme, release 2026-12-16.0 (shops and places to eat in Oakland, `av_world/_data/oakland_shops.csv`; CDLA Permissive 2.0, Apache 2.0 or CC0 by source,
+[attribution](https://docs.overturemaps.org/attribution/)),
 [Massachusetts crash rate data](https://www.mass.gov/service-details/intersection-and-roadway-crash-rate-data-for-analysis),
 [intersection safety course (C04-039)](https://www.cedengineering.com/userfiles/C04-039%20-%20Intersection%20Safety%20-%20US.pdf),
 [FHWA HSIS signalised intersection study](https://www.fhwa.dot.gov/publications/research/connectedvehicles/11040/004.cfm),
